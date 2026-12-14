@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "react-native-google-mobile-ads": "^17.6.0"
+  }
+}
