@@ -1,5 +1,4 @@
 import {
-  SEVA_FREQUENCIES,
   SEVA_MAX_AMOUNT_INR,
   SEVA_MIN_AMOUNT_INR,
 } from "../config/razorpay.js";
@@ -19,11 +18,8 @@ export const createOrderSchema = {
       );
     }
 
-    if (
-      body.frequency !== undefined &&
-      !SEVA_FREQUENCIES.includes(body.frequency)
-    ) {
-      errors.push("frequency must be either 'monthly' or 'one_time'");
+    if (body.frequency === "monthly") {
+      errors.push("Recurring monthly payments are not supported; only one-time Seva is enabled");
     }
 
     return errors;

@@ -23,6 +23,7 @@ const defaultAllowedOrigins = [
   "https://shabadsetu.vercel.app",
   "https://shabad-setu.vercel.app",
   "https://shabadsetu-backend.vercel.app",
+  "https://shabad-setu-app.vercel.app",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:3000",

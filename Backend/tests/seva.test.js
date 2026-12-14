@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe("Seva & Razorpay Integration Service", () => {
-  test("1. getConfig marks configured=false and exposes no secret when env vars are unset", () => {
+  test("1. getConfig marks configured=false, exposes no monthly option, and exposes no secret when env vars are unset", () => {
     delete process.env.RAZORPAY_KEY_ID;
     delete process.env.RAZORPAY_KEY_SECRET;
 
@@ -27,7 +27,7 @@ describe("Seva & Razorpay Integration Service", () => {
     assert.equal(cfg.configured, false);
     assert.equal(cfg.keyId, null);
     assert.deepEqual(cfg.presetAmounts, [100, 500, 1000]);
-    assert.deepEqual(cfg.frequencies, ["monthly", "one_time"]);
+    assert.equal(Object.prototype.hasOwnProperty.call(cfg, "frequencies"), false);
     assert.equal(Object.prototype.hasOwnProperty.call(cfg, "keySecret"), false);
   });
 
@@ -39,14 +39,13 @@ describe("Seva & Razorpay Integration Service", () => {
       async () => {
         await sevaService.createOrder({
           amountRupees: 500,
-          frequency: "monthly",
         });
       },
       (err) => err.statusCode === 503 && err.errors.includes("RAZORPAY_NOT_CONFIGURED")
     );
   });
 
-  test("3. createOrder sends paise & Basic auth to Razorpay Orders API and returns public keyId only", async () => {
+  test("3. createOrder sends paise & Basic auth to Razorpay Orders API for one-time Seva and returns public keyId only", async () => {
     process.env.RAZORPAY_KEY_ID = "rzp_test_sampleKeyId";
     process.env.RAZORPAY_KEY_SECRET = "sample_test_secret_value";
 
@@ -71,14 +70,14 @@ describe("Seva & Razorpay Integration Service", () => {
     };
 
     const order = await sevaService.createOrder(
-      { amountRupees: 1000, frequency: "one_time" },
+      { amountRupees: 1000 },
       { fetchImpl: mockFetch }
     );
 
     assert.equal(capturedUrl, "https://api.razorpay.com/v1/orders");
     assert.equal(capturedBody.amount, 100000);
     assert.equal(capturedBody.currency, "INR");
-    assert.equal(capturedBody.notes.frequency, "one_time");
+    assert.equal(capturedBody.notes.type, "one_time");
     assert.ok(capturedHeaders.Authorization.startsWith("Basic "));
     assert.equal(order.orderId, "order_Test12345");
     assert.equal(order.keyId, "rzp_test_sampleKeyId");
@@ -119,11 +118,11 @@ describe("Seva & Razorpay Integration Service", () => {
     );
   });
 
-  test("5. Request validators reject invalid amounts, frequencies, and missing verification fields", () => {
-    assert.ok(createOrderSchema.body({ amountRupees: 0, frequency: "monthly" }).length > 0);
-    assert.ok(createOrderSchema.body({ amountRupees: 100.5, frequency: "monthly" }).length > 0);
-    assert.ok(createOrderSchema.body({ amountRupees: 100, frequency: "weekly" }).length > 0);
-    assert.equal(createOrderSchema.body({ amountRupees: 500, frequency: "one_time" }).length, 0);
+  test("5. Request validators reject invalid amounts, monthly option, and missing verification fields", () => {
+    assert.ok(createOrderSchema.body({ amountRupees: 0 }).length > 0);
+    assert.ok(createOrderSchema.body({ amountRupees: 100.5 }).length > 0);
+    assert.ok(createOrderSchema.body({ amountRupees: 100, frequency: "monthly" }).length > 0);
+    assert.equal(createOrderSchema.body({ amountRupees: 500 }).length, 0);
 
     assert.ok(verifyPaymentSchema.body({}).length === 3);
     assert.equal(

@@ -2,7 +2,9 @@ import { test, describe, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import http from "node:http";
 import app from "../src/app.js";
+import handler from "../api/index.js";
 import { createRazorpayWebhookService } from "../src/services/razorpayWebhook.service.js";
 import {
   resolvePaymentRecordKey,
@@ -364,6 +366,23 @@ describe("Razorpay Webhook Signature, Events, and Idempotency", () => {
       assert.equal(badSigRes.status, 400);
       const badSigJson = await badSigRes.json();
       assert.ok(badSigJson.errors.includes("INVALID_WEBHOOK_SIGNATURE"));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test("6. Vercel handler restores original /api/v1 path from __vercel_path rewrite query", async () => {
+    const server = http.createServer(handler);
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    try {
+      const { port } = server.address();
+      const rewrittenUrl = `http://127.0.0.1:${port}/api?__vercel_path=/api/v1/seva/config`;
+      const res = await fetch(rewrittenUrl);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.deepEqual(body.data.presetAmounts, [100, 500, 1000]);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

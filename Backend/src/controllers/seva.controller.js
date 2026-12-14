@@ -13,12 +13,10 @@ export const getSevaConfig = (req, res) => {
 export const createSevaOrder = async (req, res, next) => {
   try {
     const amountRupees = req.body.amountRupees ?? req.body.amount;
-    const frequency = req.body.frequency || "monthly";
     const notes = req.body.notes || {};
 
     const order = await sevaService.createOrder({
       amountRupees,
-      frequency,
       notes,
     });
 

@@ -1,7 +1,22 @@
+import { SEVA_BACKEND_BASE_URL } from '../config/sevaConfig';
 import { getOnlineErrorMessage, logTechnicalError } from '../utils/onlineError';
 
-const API_BASE_URL = 'https://shabadsetu-backend.vercel.app/api/v1';
 const SEVA_TIMEOUT_MS = 10000;
+
+const getNormalizedSevaBaseUrl = () => {
+  const raw = typeof SEVA_BACKEND_BASE_URL === 'string' ? SEVA_BACKEND_BASE_URL.trim() : '';
+  if (!raw) {
+    return '';
+  }
+  const clean = raw.replace(/\/+$/, '');
+  if (clean.endsWith('/api/v1')) {
+    return clean;
+  }
+  if (clean.endsWith('/api')) {
+    return `${clean}/v1`;
+  }
+  return `${clean}/api/v1`;
+};
 
 export class SevaApiError extends Error {
   constructor(message, code = 'GENERIC') {
@@ -12,11 +27,19 @@ export class SevaApiError extends Error {
 }
 
 const requestSevaEndpoint = async (path, options = {}) => {
+  const baseUrl = getNormalizedSevaBaseUrl();
+  if (!baseUrl) {
+    throw new SevaApiError(
+      'Online Seva contributions via Razorpay will be available once the mobile backend is deployed.',
+      'NOT_CONFIGURED',
+    );
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEVA_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_BASE_URL}/seva${path}`, {
+    const response = await fetch(`${baseUrl}/seva${path}`, {
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -74,12 +97,11 @@ export const sevaApi = {
     return requestSevaEndpoint('/config', { method: 'GET' });
   },
 
-  async createOrder({ amountRupees, frequency = 'monthly' }) {
+  async createOrder({ amountRupees }) {
     return requestSevaEndpoint('/create-order', {
       method: 'POST',
       body: JSON.stringify({
         amountRupees: Number(amountRupees),
-        frequency,
         notes: { platform: 'android' },
       }),
     });

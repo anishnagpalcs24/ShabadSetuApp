@@ -3,7 +3,6 @@ import "./env.js";
 export const RAZORPAY_API_BASE_URL = "https://api.razorpay.com/v1";
 
 export const SEVA_PRESET_AMOUNTS = [100, 500, 1000];
-export const SEVA_FREQUENCIES = ["monthly", "one_time"];
 export const SEVA_MIN_AMOUNT_INR = 1;
 export const SEVA_MAX_AMOUNT_INR = 500000;
 
@@ -25,7 +24,6 @@ export const getPublicSevaConfig = () => {
     configured,
     currency: "INR",
     presetAmounts: SEVA_PRESET_AMOUNTS,
-    frequencies: SEVA_FREQUENCIES,
     minAmountRupees: SEVA_MIN_AMOUNT_INR,
     maxAmountRupees: SEVA_MAX_AMOUNT_INR,
     keyId: configured ? keyId : null,

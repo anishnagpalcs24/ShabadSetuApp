@@ -43,7 +43,6 @@ export const SevaScreen = ({ navigation }) => {
   const [selectedPreset, setSelectedPreset] = useState(100);
   const [isCustomSelected, setIsCustomSelected] = useState(false);
   const [customAmountInput, setCustomAmountInput] = useState('');
-  const [frequency, setFrequency] = useState('monthly');
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
 
@@ -100,7 +99,6 @@ export const SevaScreen = ({ navigation }) => {
     try {
       const order = await sevaApi.createOrder({
         amountRupees: effectiveAmount,
-        frequency,
       });
 
       if (!order?.keyId || !order?.orderId) {
@@ -110,11 +108,8 @@ export const SevaScreen = ({ navigation }) => {
         );
       }
 
-      const frequencyLabel =
-        frequency === 'monthly' ? 'Monthly Seva' : 'One-Time Seva';
-
       const checkoutOptions = {
-        description: `ShabadSetu ${frequencyLabel} (₹${formatIndianRupees(
+        description: `ShabadSetu Seva (₹${formatIndianRupees(
           effectiveAmount,
         )})`,
         currency: order.currency || 'INR',
@@ -126,7 +121,7 @@ export const SevaScreen = ({ navigation }) => {
           color: colors.primary,
         },
         notes: {
-          frequency,
+          type: 'one_time',
         },
       };
 
@@ -292,16 +287,6 @@ export const SevaScreen = ({ navigation }) => {
                     { color: colors.heading },
                   ]}
                 />
-                {frequency === 'monthly' && (
-                  <Text
-                    style={[
-                      styles.frequencySuffix,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    /month
-                  </Text>
-                )}
               </View>
             ) : (
               <View style={styles.displayAmountRow}>
@@ -314,16 +299,6 @@ export const SevaScreen = ({ navigation }) => {
                 >
                   {formatIndianRupees(effectiveAmount)}
                 </Text>
-                {frequency === 'monthly' && (
-                  <Text
-                    style={[
-                      styles.frequencySuffix,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    /month
-                  </Text>
-                )}
               </View>
             )}
           </View>
@@ -398,77 +373,7 @@ export const SevaScreen = ({ navigation }) => {
             </Pressable>
           </View>
 
-          {/* 4. MONTHLY & ONE-TIME FREQUENCY SELECTOR */}
-          <View
-            style={[
-              styles.frequencyPill,
-              {
-                backgroundColor: innerSurface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            {[
-              { id: 'monthly', label: 'Monthly' },
-              { id: 'one_time', label: 'One Time' },
-            ].map((option, index) => {
-              const selected = frequency === option.id;
-              return (
-                <Pressable
-                  key={option.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
-                  onPress={() => {
-                    setFrequency(option.id);
-                    setStatusMessage(null);
-                  }}
-                  style={({ pressed }) => [
-                    styles.frequencyOption,
-                    index === 0 && {
-                      borderRightWidth: StyleSheet.hairlineWidth,
-                      borderRightColor: colors.border,
-                    },
-                    pressed && { opacity: 0.8 },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.radioOuter,
-                      {
-                        borderColor: selected
-                          ? colors.primary
-                          : colors.muted,
-                      },
-                    ]}
-                  >
-                    {selected && (
-                      <View
-                        style={[
-                          styles.radioInner,
-                          { backgroundColor: colors.primary },
-                        ]}
-                      />
-                    )}
-                  </View>
-                  <Text
-                    style={[
-                      styles.frequencyLabel,
-                      {
-                        color: selected ? colors.primary : colors.textSecondary,
-                        fontFamily: selected
-                          ? FONTS.uiSemiBold
-                          : FONTS.uiMedium,
-                      },
-                    ]}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* 5. PROMINENT RAZORPAY DONATE BUTTON */}
+          {/* 4. PROMINENT RAZORPAY DONATE BUTTON */}
           <View style={styles.donateBtnWrap}>
             <Pressable
               testID="seva-donate-button"
@@ -535,7 +440,7 @@ export const SevaScreen = ({ navigation }) => {
             </View>
           )}
 
-          {/* 6. THANK-YOU MESSAGE */}
+          {/* 5. THANK-YOU MESSAGE */}
           <Text
             style={[styles.thankYouNote, { color: colors.textSecondary }]}
           >
@@ -544,7 +449,7 @@ export const SevaScreen = ({ navigation }) => {
           </Text>
         </View>
 
-        {/* 7. OTHER WAYS TO DO SEVA */}
+        {/* 6. OTHER WAYS TO DO SEVA */}
         <View style={styles.sectionBlock}>
           <Text style={[styles.sectionTitle, { color: colors.heading }]}>
             Other Ways to Do Seva
@@ -639,12 +544,12 @@ export const SevaScreen = ({ navigation }) => {
           </Pressable>
         </View>
 
-        {/* 8. BOTTOM: WHERE YOUR SEVA GOES */}
+        {/* 7. BOTTOM: WHERE YOUR SEVA GOES */}
         <View
           style={[
             styles.disclosureBlock,
             {
-              backgroundColor: isDark ? colors.surface_2 : colors.surface_2,
+              backgroundColor: colors.surface_2,
               borderColor: colors.borderSubtle || colors.border,
             },
           ]}
@@ -765,11 +670,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 2,
   },
-  frequencySuffix: {
-    fontFamily: FONTS.uiMedium,
-    fontSize: 15,
-    marginLeft: 2,
-  },
   presetRow: {
     flexDirection: 'row',
     gap: SPACING.sm,
@@ -785,36 +685,6 @@ const styles = StyleSheet.create({
   },
   presetText: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 14,
-  },
-  frequencyPill: {
-    flexDirection: 'row',
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  frequencyOption: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-    paddingVertical: 13,
-  },
-  radioOuter: {
-    width: 19,
-    height: 19,
-    borderRadius: 9.5,
-    borderWidth: 1.8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  frequencyLabel: {
     fontSize: 14,
   },
   donateBtnWrap: {

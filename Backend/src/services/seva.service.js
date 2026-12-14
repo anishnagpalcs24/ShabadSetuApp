@@ -3,7 +3,6 @@ import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
 import {
   RAZORPAY_API_BASE_URL,
-  SEVA_FREQUENCIES,
   SEVA_MAX_AMOUNT_INR,
   SEVA_MIN_AMOUNT_INR,
   getPublicSevaConfig,
@@ -22,7 +21,7 @@ export const sevaService = {
   },
 
   async createOrder(
-    { amountRupees, frequency = "monthly", notes = {} },
+    { amountRupees, notes = {} },
     { fetchImpl = fetch } = {}
   ) {
     if (!isRazorpayConfigured()) {
@@ -47,15 +46,6 @@ export const sevaService = {
       );
     }
 
-    const normalizedFrequency = SEVA_FREQUENCIES.includes(frequency)
-      ? frequency
-      : null;
-    if (!normalizedFrequency) {
-      throw new AppError("Frequency must be monthly or one_time.", 400, [
-        "INVALID_SEVA_FREQUENCY",
-      ]);
-    }
-
     const { keyId, keySecret } = getRazorpayCredentials();
     const amountPaise = Math.round(parsedAmount * 100);
     const receipt = buildReceipt();
@@ -65,7 +55,7 @@ export const sevaService = {
 
     const safeNotes = {
       mission: "ShabadSetu Seva",
-      frequency: normalizedFrequency,
+      type: "one_time",
     };
     if (notes && typeof notes.platform === "string" && notes.platform.trim()) {
       safeNotes.platform = notes.platform.trim().slice(0, 40);
@@ -115,7 +105,6 @@ export const sevaService = {
       amountRupees: parsedAmount,
       currency: payload.currency || "INR",
       receipt: payload.receipt || receipt,
-      frequency: normalizedFrequency,
       keyId,
     };
   },

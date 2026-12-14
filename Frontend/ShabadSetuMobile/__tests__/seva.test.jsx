@@ -46,7 +46,7 @@ describe('SevaScreen UI and Razorpay flow', () => {
     jest.clearAllMocks();
   });
 
-  test('renders header, heading, preset chips (₹100, ₹500, ₹1,000, Other), frequency toggle, and bottom disclosure', async () => {
+  test('renders header, heading, preset chips (₹100, ₹500, ₹1,000, Other), bottom disclosure, and no monthly option', async () => {
     const { tree } = await renderSevaScreen();
     const fullText = collectAllText(tree.toJSON());
 
@@ -56,8 +56,8 @@ describe('SevaScreen UI and Razorpay flow', () => {
     expect(fullText).toContain('₹500');
     expect(fullText).toContain('₹1,000');
     expect(fullText).toContain('Other');
-    expect(fullText).toContain('Monthly');
-    expect(fullText).toContain('One Time');
+    expect(fullText).not.toContain('Monthly');
+    expect(fullText).not.toContain('/month');
     expect(fullText).toContain('Donate');
     expect(fullText).toContain('Other Ways to Do Seva');
     expect(fullText).toContain('Spread the word');
@@ -67,7 +67,7 @@ describe('SevaScreen UI and Razorpay flow', () => {
     );
   });
 
-  test('switches preset amounts and Monthly / One Time frequency', async () => {
+  test('switches preset amounts cleanly without recurring suffix', async () => {
     const { tree } = await renderSevaScreen();
     const root = tree.root;
 
@@ -80,20 +80,10 @@ describe('SevaScreen UI and Razorpay flow', () => {
       n => n.props.testID === 'seva-displayed-amount',
     )[0];
     expect(collectAllText(displayed)).toContain('500');
-
-    const oneTimeRadio = root.findAll(
-      n =>
-        n.props.accessibilityRole === 'radio' &&
-        collectAllText(n).includes('One Time'),
-    )[0];
-    await act(async () => {
-      oneTimeRadio.props.onPress();
-    });
-
     expect(collectAllText(tree.toJSON())).not.toContain('/month');
   });
 
-  test('creates backend order, opens Razorpay Checkout, and verifies payment signature', async () => {
+  test('creates one-time backend order, opens Razorpay Checkout, and verifies payment signature', async () => {
     const createSpy = jest
       .spyOn(sevaApi, 'createOrder')
       .mockResolvedValueOnce({
@@ -101,7 +91,6 @@ describe('SevaScreen UI and Razorpay flow', () => {
         amount: 50000,
         currency: 'INR',
         keyId: 'rzp_test_public123',
-        frequency: 'monthly',
       });
     const verifySpy = jest
       .spyOn(sevaApi, 'verifyPayment')
@@ -131,7 +120,6 @@ describe('SevaScreen UI and Razorpay flow', () => {
 
     expect(createSpy).toHaveBeenCalledWith({
       amountRupees: 500,
-      frequency: 'monthly',
     });
     expect(RazorpayCheckout.open).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -181,5 +169,27 @@ describe('SevaScreen UI and Razorpay flow', () => {
     expect(navigation.goBack).toHaveBeenCalled();
 
     shareSpy.mockRestore();
+  });
+
+  test('posts one-time order request to deployed shabad-setu-app backend URL', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          orderId: 'order_live_1',
+          amount: 10000,
+          currency: 'INR',
+          keyId: 'rzp_live_or_test',
+        },
+      }),
+    });
+
+    const res = await sevaApi.createOrder({ amountRupees: 100 });
+    expect(res.orderId).toBe('order_live_1');
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://shabad-setu-app.vercel.app/api/v1/seva/create-order',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 });
