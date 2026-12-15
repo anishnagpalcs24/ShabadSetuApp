@@ -36,7 +36,32 @@ const env = {
 
   RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID || "",
   RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || "",
-  RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || ""
+  RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || "",
+
+  ADMIN_JWT_SECRET:
+    process.env.ADMIN_JWT_SECRET ||
+    process.env.JWT_ACCESS_SECRET ||
+    "default_admin_jwt_secret_development_only",
+  ADMIN_TOKEN_EXPIRES_IN: process.env.ADMIN_TOKEN_EXPIRES_IN || "8h",
+  ADMIN_BOOTSTRAP_SECRET: process.env.ADMIN_BOOTSTRAP_SECRET || "",
+  CRON_SECRET: process.env.CRON_SECRET || "",
+
+  FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || "",
+  FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL || "",
+  FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY || "",
+  FIREBASE_SERVICE_ACCOUNT_JSON:
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "",
+
+  HUKAMNAMA_CHECK_TIMEZONE:
+    process.env.HUKAMNAMA_CHECK_TIMEZONE || "Asia/Kolkata",
+  HUKAMNAMA_CHECK_HOUR_IST: parseInt(
+    process.env.HUKAMNAMA_CHECK_HOUR_IST || "4",
+    10
+  ),
+  HUKAMNAMA_POLL_MINUTES: parseInt(
+    process.env.HUKAMNAMA_POLL_MINUTES || "15",
+    10
+  )
 };
 
 if (env.NODE_ENV === "production" || process.env.VERCEL) {

@@ -36,6 +36,7 @@ import {
 
 import { ReaderProvider } from './src/context/ReaderContext';
 import { AudioPlayerProvider } from './src/context/AudioPlayerContext';
+import { NotificationProvider } from './src/context/NotificationContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
 
 import { FONTS, RADII, SPACING } from './src/theme/tokens';
@@ -583,9 +584,11 @@ const App = () => {
       <UserPreferencesProvider>
         <ReaderProvider>
           <AudioPlayerProvider>
-            <ShabadSetuShell
-              adsInitialized={adsInitialized}
-            />
+            <NotificationProvider navigationRef={navigationRef}>
+              <ShabadSetuShell
+                adsInitialized={adsInitialized}
+              />
+            </NotificationProvider>
           </AudioPlayerProvider>
         </ReaderProvider>
       </UserPreferencesProvider>

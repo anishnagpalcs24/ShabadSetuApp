@@ -7,6 +7,10 @@ import nitnemRoutes from "./nitnem.routes.js";
 import audioRoutes from "./audio.routes.js";
 import sevaRoutes from "./seva.routes.js";
 import paymentsRoutes from "./payments.routes.js";
+import adminRoutes from "./admin.routes.js";
+import notificationsRoutes from "./notifications.routes.js";
+import mobileExtrasRoutes from "./mobileExtras.routes.js";
+import cronRoutes from "./cron.routes.js";
 import { checkDbHealth } from "../config/db.js";
 import { sendSuccess, sendError } from "../utils/api-response.js";
 
@@ -46,6 +50,10 @@ router.use("/nitnem", nitnemRoutes);
 router.use("/audio", audioRoutes);
 router.use("/seva", sevaRoutes);
 router.use("/payments", paymentsRoutes);
+router.use("/admin", adminRoutes);
+router.use("/notifications", notificationsRoutes);
+router.use("/cron", cronRoutes);
+router.use("/", mobileExtrasRoutes);
 
 // Hukamnama direct endpoint aliases
 router.get("/hukamnama/today", (req, res, next) => {

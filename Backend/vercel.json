@@ -5,6 +5,12 @@
       "includeFiles": "src/data/**"
     }
   },
+  "crons": [
+    {
+      "path": "/api/v1/cron/daily-hukamnama",
+      "schedule": "*/30 23,0,1,2 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

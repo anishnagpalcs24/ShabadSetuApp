@@ -19,6 +19,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 
 import { useUserPreferences } from '../context/UserPreferencesContext';
+import { useNotifications } from '../context/NotificationContext';
 import { LiveKirtanCard } from '../components/LiveKirtanCard';
 import AdBanner from '../ads/AdBanner';
 import { fetchTodayHukamnama } from '../services/hukamnamaApi';
@@ -29,6 +30,7 @@ import {
 } from '../services/libraryStorage';
 import {
   IconArrowRight,
+  IconBell,
   IconBookOpen,
   IconBookmark,
   IconCalendar,
@@ -267,13 +269,21 @@ export const HomeScreen = ({ navigation }) => {
   ];
 
   const menuRoutes = [
+    { label: 'Notifications', icon: IconBell, route: 'Notifications' },
     { label: 'Daily Hukamnama', icon: IconBookOpen, route: 'Hukamnama' },
     { label: 'Seva', icon: IconHeart, route: 'Seva' },
     { label: 'My Library', icon: IconBookmark, route: 'Library' },
     { label: 'Sehaj Paath Tracker', icon: IconCalendar, route: 'Progress' },
     { label: 'Settings', icon: IconSettings, route: 'Settings' },
+    { label: 'Feedback & Support', icon: IconNote, route: 'Feedback' },
     { label: 'About ShabadSetu', icon: IconInfo, route: 'About' },
   ];
+
+  const { unreadCount, runtimeConfig, publishedContent } = useNotifications();
+  const activeMaintenance = runtimeConfig?.maintenance_banner;
+  const topAnnouncement = Array.isArray(publishedContent)
+    ? publishedContent[0]
+    : null;
 
   const iconBadgeColor = colors.iconBg;
   const iconGlyphColor = colors.cardIcon || colors.onPrimary;
@@ -360,6 +370,48 @@ export const HomeScreen = ({ navigation }) => {
             <Rect width="100%" height="100%" fill="url(#homeHeroFadeTop)" />
           </Svg>
 
+          {/* Notification Bell Icon Immediately Left of Menu Icon */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              unreadCount > 0
+                ? `Notifications, ${unreadCount} unread`
+                : 'Notifications'
+            }
+            onPress={() => navigation.navigate('Notifications')}
+            style={({ pressed }) => [
+              styles.heroBellButton,
+              lightElevation,
+              {
+                top: Math.max(insets.top, SPACING.sm) + 6,
+                backgroundColor: isDark
+                  ? 'rgba(10, 33, 66, 0.78)'
+                  : 'rgba(255, 254, 250, 0.92)',
+                borderColor: isDark
+                  ? colors.border_2 || colors.border
+                  : 'rgba(30, 70, 57, 0.14)',
+                opacity: pressed ? 0.82 : 1,
+              },
+            ]}
+          >
+            <IconBell size={19} color={colors.text} />
+            {unreadCount > 0 ? (
+              <View
+                style={[
+                  styles.bellBadge,
+                  {
+                    backgroundColor: colors.accentGold || colors.accent,
+                    borderColor: isDark ? '#0A2142' : '#FFFFFF',
+                  },
+                ]}
+              >
+                <Text style={styles.bellBadgeText}>
+                  {unreadCount > 9 ? '9+' : String(unreadCount)}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+
           {/* Single Three-Line Menu Icon Top-Right */}
           <Pressable
             accessibilityRole="button"
@@ -385,6 +437,79 @@ export const HomeScreen = ({ navigation }) => {
         </View>
 
         <View style={styles.sectionsStack}>
+          {activeMaintenance?.enabled && activeMaintenance?.message ? (
+            <View
+              style={[
+                styles.adminNoticeCard,
+                {
+                  backgroundColor: isDark
+                    ? colors.surface_2 || colors.surface
+                    : colors.surfaceWarm || '#FBF8F0',
+                  borderColor: colors.accentGold || colors.accent,
+                },
+              ]}
+            >
+              {activeMaintenance.title ? (
+                <Text
+                  style={[
+                    styles.adminNoticeTitle,
+                    { color: colors.heading || colors.text },
+                  ]}
+                >
+                  {activeMaintenance.title}
+                </Text>
+              ) : null}
+              <Text
+                style={[
+                  styles.adminNoticeBody,
+                  { color: colors.textSecondary },
+                ]}
+              >
+                {activeMaintenance.message}
+              </Text>
+            </View>
+          ) : topAnnouncement ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                if (topAnnouncement.action_route) {
+                  navigation.navigate(topAnnouncement.action_route);
+                } else {
+                  navigation.navigate('Notifications');
+                }
+              }}
+              style={({ pressed }) => [
+                styles.adminNoticeCard,
+                {
+                  backgroundColor: isDark
+                    ? colors.surface_2 || colors.surface
+                    : colors.surfaceWarm || '#FBF8F0',
+                  borderColor: colors.borderSubtle || colors.border,
+                  opacity: pressed ? 0.86 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.adminNoticeTitle,
+                  { color: colors.heading || colors.text },
+                ]}
+              >
+                {topAnnouncement.title}
+              </Text>
+              {topAnnouncement.body ? (
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    styles.adminNoticeBody,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  {topAnnouncement.body}
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : null}
           {/* ============================================ */}
           {/* 2. LIVE KIRTAN (Surface: #0A2142 / #FFFFFF) */}
           {/* ============================================ */}
@@ -1105,6 +1230,38 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
 
+  heroBellButton: {
+    position: 'absolute',
+    right: SPACING.base + 52,
+    width: 42,
+    height: 42,
+    borderRadius: RADII.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+
+  bellBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  bellBadgeText: {
+    fontFamily: FONTS.uiBold || FONTS.uiSemiBold,
+    fontSize: 10,
+    color: '#0A2142',
+    lineHeight: 12,
+  },
+
   heroMenuButton: {
     position: 'absolute',
     right: SPACING.base,
@@ -1115,6 +1272,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 4,
+  },
+
+  adminNoticeCard: {
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.base,
+    paddingVertical: SPACING.md,
+    gap: 4,
+  },
+
+  adminNoticeTitle: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 13.5,
+  },
+
+  adminNoticeBody: {
+    fontFamily: FONTS.uiRegular,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
 
   // 3. Find Gurbani Search

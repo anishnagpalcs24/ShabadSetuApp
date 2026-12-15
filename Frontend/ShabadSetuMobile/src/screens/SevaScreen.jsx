@@ -118,7 +118,8 @@ export const SevaScreen = ({ navigation }) => {
         order_id: order.orderId,
         name: 'ShabadSetu',
         theme: {
-          color: colors.primary,
+          color: isDark ? colors.surface : colors.primary,
+          backdrop_color: colors.background,
         },
         notes: {
           type: 'one_time',

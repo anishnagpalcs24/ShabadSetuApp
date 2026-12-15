@@ -1,0 +1,454 @@
+import db, { withTransaction } from "../config/db.js";
+import fcmService from "./fcm.service.js";
+import AppError from "../utils/app-error.js";
+import logger from "../utils/logger.js";
+
+const buildAudienceDevicesQuery = ({
+  targetAudience,
+  targetUserId,
+  targetDeviceId,
+  notificationType,
+}) => {
+  const conditions = ["notifications_enabled = TRUE"];
+  const params = [];
+
+  if (notificationType === "hukamnama") {
+    conditions.push("hukamnama_enabled = TRUE");
+  } else {
+    conditions.push("announcements_enabled = TRUE");
+  }
+
+  if (targetAudience === "registered") {
+    conditions.push("user_id IS NOT NULL");
+  } else if (targetAudience === "hukamnama_opted_in") {
+    conditions.push("hukamnama_enabled = TRUE");
+  } else if (targetAudience === "announcements_opted_in") {
+    conditions.push("announcements_enabled = TRUE");
+  } else if (targetAudience === "user" && targetUserId) {
+    params.push(targetUserId);
+    conditions.push(`user_id = $${params.length}`);
+  } else if (targetAudience === "admin_test" && targetDeviceId) {
+    params.push(targetDeviceId);
+    conditions.push(`device_id = $${params.length}`);
+  }
+
+  return {
+    sql: `SELECT device_id, user_id, fcm_token FROM mobile_devices WHERE ${conditions.join(" AND ")}`,
+    params,
+  };
+};
+
+export const notificationService = {
+  async dispatchPersistedNotification(notificationRow) {
+    let devices = [];
+
+    if (notificationRow.target_audience === "admin_test") {
+      const explicitToken = notificationRow.action_params?.testFcmToken || null;
+      if (notificationRow.target_device_id) {
+        const res = await db.query(
+          `SELECT device_id, fcm_token FROM mobile_devices WHERE device_id = $1`,
+          [notificationRow.target_device_id]
+        );
+        devices = res.rows;
+      }
+      if (devices.length === 0 && explicitToken) {
+        devices = [{ device_id: null, fcm_token: explicitToken }];
+      }
+    } else {
+      const { sql, params } = buildAudienceDevicesQuery({
+        targetAudience: notificationRow.target_audience,
+        targetUserId: notificationRow.target_user_id,
+        targetDeviceId: notificationRow.target_device_id,
+        notificationType: notificationRow.type,
+      });
+      const res = await db.query(sql, params);
+      devices = res.rows;
+    }
+
+    const fcmTokens = devices.map((d) => d.fcm_token).filter(Boolean);
+    const fcmResult = await fcmService.sendMulticast({
+      tokens: fcmTokens,
+      title: notificationRow.title,
+      body: notificationRow.body,
+      imageUrl: notificationRow.image_url,
+      data: {
+        notificationId: String(notificationRow.id),
+        type: notificationRow.type,
+        actionRoute: notificationRow.action_route || "Notifications",
+        actionParams: notificationRow.action_params || {},
+      },
+    });
+
+    const deviceIds = devices.map((d) => d.device_id).filter(Boolean);
+    let inAppCount = 0;
+
+    if (deviceIds.length > 0) {
+      const fcmDeliveredFlag = fcmResult.configured && fcmResult.successCount > 0;
+      const insertRes = await db.query(
+        `
+        INSERT INTO user_notifications (notification_id, device_id, is_read, delivered_via_fcm)
+        SELECT $1::uuid, d_id, FALSE, $3::boolean
+        FROM unnest($2::text[]) AS d_id
+        ON CONFLICT (notification_id, device_id) DO NOTHING
+        `,
+        [notificationRow.id, deviceIds, fcmDeliveredFlag]
+      );
+      inAppCount = insertRes.rowCount || 0;
+    }
+
+    const finalStatus =
+      fcmResult.attempted > 0 &&
+      fcmResult.configured &&
+      fcmResult.successCount === 0 &&
+      inAppCount === 0
+        ? "failed"
+        : "sent";
+
+    const updatedRes = await db.query(
+      `
+      UPDATE notifications
+      SET
+        status = $2,
+        sent_at = COALESCE(sent_at, CURRENT_TIMESTAMP),
+        total_targeted = $3,
+        fcm_success_count = $4,
+        fcm_failure_count = $5,
+        in_app_count = $6,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+      RETURNING *
+      `,
+      [
+        notificationRow.id,
+        finalStatus,
+        devices.length,
+        fcmResult.successCount,
+        fcmResult.failureCount,
+        inAppCount,
+      ]
+    );
+
+    return {
+      notification: updatedRes.rows[0],
+      fcm: fcmResult,
+      inAppDelivered: inAppCount,
+    };
+  },
+
+  async createAndDispatch({
+    title,
+    body,
+    imageUrl = null,
+    type = "announcement",
+    targetAudience = "all",
+    targetUserId = null,
+    targetDeviceId = null,
+    actionRoute = "Notifications",
+    actionParams = {},
+    scheduledFor = null,
+    dedupeKey = null,
+    hukamnamaDate = null,
+    testFcmToken = null,
+    createdBy = null,
+  }) {
+    const cleanTitle = String(title || "").trim();
+    const cleanBody = String(body || "").trim();
+    if (!cleanTitle || !cleanBody) {
+      throw new AppError("Notification title and message body are required.", 400);
+    }
+
+    const schedDate = scheduledFor ? new Date(scheduledFor) : null;
+    const isScheduledFuture = Boolean(
+      schedDate && !Number.isNaN(schedDate.getTime()) && schedDate.getTime() > Date.now() + 5000
+    );
+
+    const initialStatus = isScheduledFuture ? "scheduled" : "sending";
+    const mergedParams = {
+      ...(actionParams || {}),
+      ...(testFcmToken ? { testFcmToken: String(testFcmToken).trim() } : {}),
+    };
+
+    const insertSql = dedupeKey
+      ? `
+        INSERT INTO notifications (
+          title, body, image_url, type, target_audience, target_user_id, target_device_id,
+          action_route, action_params, status, scheduled_for, hukamnama_date, dedupe_key, created_by
+        )
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14)
+        ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
+        RETURNING *
+      `
+      : `
+        INSERT INTO notifications (
+          title, body, image_url, type, target_audience, target_user_id, target_device_id,
+          action_route, action_params, status, scheduled_for, hukamnama_date, dedupe_key, created_by
+        )
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14)
+        RETURNING *
+      `;
+
+    const { rows } = await db.query(insertSql, [
+      cleanTitle,
+      cleanBody,
+      imageUrl ? String(imageUrl).trim() : null,
+      type,
+      targetAudience,
+      targetUserId || null,
+      targetDeviceId || null,
+      actionRoute || "Notifications",
+      JSON.stringify(mergedParams),
+      initialStatus,
+      isScheduledFuture ? schedDate.toISOString() : null,
+      hukamnamaDate || null,
+      dedupeKey || null,
+      createdBy || null,
+    ]);
+
+    if (rows.length === 0) {
+      return { duplicate: true, notification: null };
+    }
+
+    const created = rows[0];
+    if (isScheduledFuture) {
+      return { duplicate: false, scheduled: true, notification: created };
+    }
+
+    const dispatchResult = await this.dispatchPersistedNotification(created);
+    return {
+      duplicate: false,
+      scheduled: false,
+      ...dispatchResult,
+    };
+  },
+
+  async processScheduledNotifications() {
+    const claimed = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `
+        UPDATE notifications
+        SET status = 'sending', updated_at = CURRENT_TIMESTAMP
+        WHERE id IN (
+          SELECT id FROM notifications
+          WHERE status = 'scheduled' AND scheduled_for <= CURRENT_TIMESTAMP
+          ORDER BY scheduled_for ASC
+          FOR UPDATE SKIP LOCKED
+          LIMIT 20
+        )
+        RETURNING *
+        `
+      );
+      return rows;
+    });
+
+    const results = [];
+    for (const item of claimed) {
+      try {
+        results.push(await this.dispatchPersistedNotification(item));
+      } catch (err) {
+        logger.error(`Scheduled notification ${item.id} dispatch error:`, err.message);
+        await db.query(
+          `UPDATE notifications SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+          [item.id]
+        );
+      }
+    }
+    return results;
+  },
+
+  async cancelNotification(id) {
+    const { rows } = await db.query(
+      `
+      UPDATE notifications
+      SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1 AND status IN ('draft', 'scheduled')
+      RETURNING *
+      `,
+      [id]
+    );
+    if (!rows[0]) {
+      throw new AppError(
+        "Notification not found or already sent/cancelled.",
+        404
+      );
+    }
+    return rows[0];
+  },
+
+  async listAdminNotifications({ limit = 50, offset = 0, status = "" } = {}) {
+    const params = [];
+    let whereClause = "";
+    if (status) {
+      params.push(status);
+      whereClause = `WHERE n.status = $${params.length}`;
+    }
+    params.push(Math.min(Math.max(Number(limit) || 50, 1), 100));
+    params.push(Math.max(Number(offset) || 0, 0));
+
+    const { rows } = await db.query(
+      `
+      SELECT n.*, a.name AS created_by_name, a.email AS created_by_email,
+             (SELECT COUNT(*)::int FROM user_notifications un WHERE un.notification_id = n.id AND un.is_read = TRUE) AS read_count
+      FROM notifications n
+      LEFT JOIN admin_users a ON a.id = n.created_by
+      ${whereClause}
+      ORDER BY COALESCE(n.sent_at, n.scheduled_for, n.created_at) DESC
+      LIMIT $${params.length - 1} OFFSET $${params.length}
+      `,
+      params
+    );
+    return rows;
+  },
+
+  // Mobile-facing device registration & notification feed
+  async registerDevice({
+    deviceId,
+    fcmToken = null,
+    platform = "android",
+    appVersion = null,
+    notificationsEnabled = true,
+    hukamnamaEnabled = true,
+    announcementsEnabled = true,
+    userId = null,
+  }) {
+    const cleanDeviceId = String(deviceId || "").trim();
+    if (!cleanDeviceId) {
+      throw new AppError("deviceId is required.", 400);
+    }
+
+    const { rows } = await db.query(
+      `
+      INSERT INTO mobile_devices (
+        device_id, user_id, fcm_token, platform, app_version,
+        notifications_enabled, hukamnama_enabled, announcements_enabled, last_seen_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP)
+      ON CONFLICT (device_id) DO UPDATE SET
+        user_id = COALESCE(EXCLUDED.user_id, mobile_devices.user_id),
+        fcm_token = COALESCE(EXCLUDED.fcm_token, mobile_devices.fcm_token),
+        platform = EXCLUDED.platform,
+        app_version = COALESCE(EXCLUDED.app_version, mobile_devices.app_version),
+        notifications_enabled = EXCLUDED.notifications_enabled,
+        hukamnama_enabled = EXCLUDED.hukamnama_enabled,
+        announcements_enabled = EXCLUDED.announcements_enabled,
+        last_seen_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+      RETURNING id, device_id, platform, notifications_enabled, hukamnama_enabled, announcements_enabled, last_seen_at
+      `,
+      [
+        cleanDeviceId,
+        userId || null,
+        fcmToken ? String(fcmToken).trim() : null,
+        platform || "android",
+        appVersion || null,
+        Boolean(notificationsEnabled),
+        Boolean(hukamnamaEnabled),
+        Boolean(announcementsEnabled),
+      ]
+    );
+
+    return rows[0];
+  },
+
+  async listForMobileDevice({ deviceId, userId = null, limit = 50 }) {
+    const cleanDeviceId = String(deviceId || "").trim();
+    if (!cleanDeviceId) {
+      throw new AppError("deviceId is required.", 400);
+    }
+
+    // Ensure device row exists cleanly for read tracking
+    await db.query(
+      `
+      INSERT INTO mobile_devices (device_id, user_id, last_seen_at)
+      VALUES ($1, $2, CURRENT_TIMESTAMP)
+      ON CONFLICT (device_id) DO UPDATE SET
+        user_id = COALESCE(EXCLUDED.user_id, mobile_devices.user_id),
+        last_seen_at = CURRENT_TIMESTAMP
+      `,
+      [cleanDeviceId, userId || null]
+    );
+
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+    const { rows } = await db.query(
+      `
+      SELECT
+        n.id,
+        n.title,
+        n.body AS message,
+        n.image_url,
+        n.type,
+        n.action_route,
+        n.action_params,
+        n.hukamnama_date,
+        COALESCE(n.sent_at, n.created_at) AS created_at,
+        COALESCE(un.is_read, FALSE) AS is_read,
+        un.read_at
+      FROM notifications n
+      LEFT JOIN user_notifications un
+        ON un.notification_id = n.id AND un.device_id = $1
+      WHERE n.status = 'sent'
+        AND (
+          n.target_audience IN ('all', 'hukamnama_opted_in', 'announcements_opted_in')
+          OR (n.target_audience = 'registered' AND $2::uuid IS NOT NULL)
+          OR (n.target_audience = 'user' AND n.target_user_id = $2::uuid)
+          OR (n.target_audience = 'admin_test' AND n.target_device_id = $1)
+        )
+      ORDER BY COALESCE(n.sent_at, n.created_at) DESC
+      LIMIT $3
+      `,
+      [cleanDeviceId, userId || null, safeLimit]
+    );
+
+    const unreadCount = rows.filter((item) => !item.is_read).length;
+    return {
+      notifications: rows,
+      unreadCount,
+    };
+  },
+
+  async markAsRead({ notificationId, deviceId }) {
+    const cleanDeviceId = String(deviceId || "").trim();
+    if (!cleanDeviceId) {
+      throw new AppError("deviceId is required.", 400);
+    }
+    await db.query(
+      `
+      INSERT INTO user_notifications (notification_id, device_id, is_read, read_at)
+      VALUES ($1::uuid, $2, TRUE, CURRENT_TIMESTAMP)
+      ON CONFLICT (notification_id, device_id) DO UPDATE SET
+        is_read = TRUE,
+        read_at = COALESCE(user_notifications.read_at, CURRENT_TIMESTAMP)
+      `,
+      [notificationId, cleanDeviceId]
+    );
+    return { notificationId, isRead: true };
+  },
+
+  async markAllAsRead({ deviceId, userId = null }) {
+    const cleanDeviceId = String(deviceId || "").trim();
+    if (!cleanDeviceId) {
+      throw new AppError("deviceId is required.", 400);
+    }
+    const { notifications } = await this.listForMobileDevice({
+      deviceId: cleanDeviceId,
+      userId,
+      limit: 100,
+    });
+    const ids = notifications.filter((n) => !n.is_read).map((n) => n.id);
+    if (ids.length > 0) {
+      await db.query(
+        `
+        INSERT INTO user_notifications (notification_id, device_id, is_read, read_at)
+        SELECT n_id, $2, TRUE, CURRENT_TIMESTAMP
+        FROM unnest($1::uuid[]) AS n_id
+        ON CONFLICT (notification_id, device_id) DO UPDATE SET
+          is_read = TRUE,
+          read_at = COALESCE(user_notifications.read_at, CURRENT_TIMESTAMP)
+        `,
+        [ids, cleanDeviceId]
+      );
+    }
+    return { markedCount: ids.length };
+  },
+};
+
+export default notificationService;

@@ -1,11 +1,13 @@
 import app from "./src/app.js";
 import env from "./src/config/env.js";
 import { checkDbHealth, closePool } from "./src/config/db.js";
+import hukamnamaScheduler from "./src/services/hukamnamaScheduler.service.js";
 import logger from "./src/utils/logger.js";
 
 const PORT = env.PORT || 3000;
 
 let server;
+let schedulerHandle = null;
 
 async function startServer() {
   const isHealthy = await checkDbHealth();
@@ -17,11 +19,16 @@ async function startServer() {
 
   server = app.listen(PORT, () => {
     logger.info(`ShabadSetu Backend is running on port ${PORT} [${env.NODE_ENV}]`);
+    schedulerHandle = hukamnamaScheduler.startBackgroundSchedulers();
   });
 }
 
 const gracefulShutdown = async (signal) => {
   logger.info(`Received ${signal}. Shutting down gracefully...`);
+  if (schedulerHandle) {
+    clearInterval(schedulerHandle);
+    schedulerHandle = null;
+  }
   if (server) {
     server.close(async () => {
       logger.info("HTTP server closed.");

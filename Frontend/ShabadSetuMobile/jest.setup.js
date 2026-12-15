@@ -32,6 +32,7 @@ jest.mock('@notifee/react-native', () => ({
     getTriggerNotifications: jest.fn(async () => []),
     cancelTriggerNotifications: jest.fn(async () => {}),
     createChannel: jest.fn(async () => 'spiritual-reminders'),
+    displayNotification: jest.fn(async () => 'displayed-notif-id'),
     createTriggerNotification: jest.fn(async ({ id }) => id),
     requestPermission: jest.fn(async () => ({ authorizationStatus: 1 })),
   },
@@ -228,3 +229,23 @@ jest.mock('react-native-razorpay', () => ({
     })),
   },
 }));
+
+jest.mock('@react-native-firebase/app', () => ({
+  getApps: jest.fn(() => []),
+}));
+
+jest.mock('@react-native-firebase/messaging', () => {
+  const messagingMock = () => ({
+    requestPermission: jest.fn(async () => 1),
+    getToken: jest.fn(async () => null),
+    onTokenRefresh: jest.fn(() => jest.fn()),
+    onMessage: jest.fn(() => jest.fn()),
+    onNotificationOpenedApp: jest.fn(() => jest.fn()),
+    getInitialNotification: jest.fn(async () => null),
+  });
+  messagingMock.AuthorizationStatus = { AUTHORIZED: 1, PROVISIONAL: 2 };
+  return {
+    __esModule: true,
+    default: messagingMock,
+  };
+});
