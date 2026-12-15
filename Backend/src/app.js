@@ -95,9 +95,24 @@ app.use(
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 
-// URL normalizer for serverless environments (strips /server.js if forwarded by rewrites)
+// URL normalizer for serverless environments (strips /server.js or restores __vercel_path)
 app.use((req, res, next) => {
-  if (req.url === "/server.js" || req.url.startsWith("/server.js?")) {
+  if (typeof req.url === "string" && req.url.includes("__vercel_path=")) {
+    const parsed = new URL(req.url, "http://localhost");
+    const restoredPath = parsed.searchParams.get("__vercel_path");
+    if (restoredPath) {
+      parsed.searchParams.delete("__vercel_path");
+      const remainingQuery = parsed.searchParams.toString();
+      const normalizedPath = restoredPath.startsWith("/")
+        ? restoredPath
+        : `/${restoredPath}`;
+      const nextUrl = remainingQuery
+        ? `${normalizedPath}?${remainingQuery}`
+        : normalizedPath;
+      req.url = nextUrl;
+      req.originalUrl = nextUrl;
+    }
+  } else if (req.url === "/server.js" || req.url.startsWith("/server.js?")) {
     req.url = req.url.replace(/^\/server\.js/, "/api/v1/health");
   } else if (req.url.startsWith("/server.js/")) {
     req.url = req.url.replace(/^\/server\.js/, "");

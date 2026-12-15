@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import express from "express";
 import http from "node:http";
 import app from "../src/app.js";
-import handler from "../api/index.js";
+import serverApp from "../server.js";
 import { createRazorpayWebhookService } from "../src/services/razorpayWebhook.service.js";
 import {
   resolvePaymentRecordKey,
@@ -371,18 +371,31 @@ describe("Razorpay Webhook Signature, Events, and Idempotency", () => {
     }
   });
 
-  test("6. Vercel handler restores original /api/v1 path from __vercel_path rewrite query", async () => {
-    const server = http.createServer(handler);
+  test("6. Express app and server.js entrypoint restore /api/v1 path from __vercel_path rewrite query", async () => {
+    const server = http.createServer(serverApp);
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
     try {
       const { port } = server.address();
-      const rewrittenUrl = `http://127.0.0.1:${port}/api?__vercel_path=/api/v1/seva/config`;
-      const res = await fetch(rewrittenUrl);
+      const rewrittenGetUrl = `http://127.0.0.1:${port}/api?__vercel_path=%2Fapi%2Fv1%2Fseva%2Fconfig`;
+      const res = await fetch(rewrittenGetUrl);
       assert.equal(res.status, 200);
       const body = await res.json();
       assert.equal(body.success, true);
       assert.deepEqual(body.data.presetAmounts, [100, 500, 1000]);
+
+      const rewrittenPostUrl = `http://127.0.0.1:${port}/api?__vercel_path=%2Fapi%2Fv1%2Fpayments%2Frazorpay%2Fwebhook`;
+      const whRes = await fetch(rewrittenPostUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Razorpay-Signature": "deadbeef",
+        },
+        body: JSON.stringify({ event: "payment.captured" }),
+      });
+      assert.equal(whRes.status, 400);
+      const whBody = await whRes.json();
+      assert.ok(whBody.errors.includes("INVALID_WEBHOOK_SIGNATURE"));
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
