@@ -124,7 +124,7 @@ export const NotificationsScreen = ({ navigation }) => {
 
   const [filterMode, setFilterMode] = useState('all');
 
-  // Theme colors: preserve Dark Theme tokens strictly; use Forest Green palette in Light Theme.
+  // Theme colors: bluish/white only in Dark Mode; Forest Green palette in Light Mode.
   const C = isDark
     ? {
         background: colors.background,
@@ -135,14 +135,14 @@ export const NotificationsScreen = ({ navigation }) => {
         secondary: colors.textSecondary,
         muted: colors.muted,
         border: colors.borderSubtle || colors.border,
-        gold: colors.accentGold || colors.accent || '#D6B364',
+        gold: colors.accent || '#568DE8',
         goldSoft:
-          colors.accentGoldSoft || 'rgba(214,179,100,0.12)',
-        accent: colors.accent || '#D6B364',
+          colors.accentSoft || 'rgba(86, 141, 232, 0.13)',
+        accent: colors.accent || '#568DE8',
         iconGlyph: '#FFFFFF',
-        activeTabBg: colors.accentGoldSoft || 'rgba(214,179,100,0.12)',
-        activeTabBorder: (colors.accentGold || colors.accent || '#D6B364') + '55',
-        activeTabText: colors.accentGold || colors.accent || '#D6B364',
+        activeTabBg: colors.accentSoft || 'rgba(86, 141, 232, 0.13)',
+        activeTabBorder: colors.accentBorder || 'rgba(86, 141, 232, 0.28)',
+        activeTabText: '#FFFFFF',
         footerBorder: 'rgba(150,150,150,0.12)',
         error: colors.error,
       }
@@ -167,10 +167,13 @@ export const NotificationsScreen = ({ navigation }) => {
       };
 
   const visibleNotifications = useMemo(() => {
+    const hukamnamaOnly = notifications.filter(
+      item => (item.type || item.notification_type) === 'hukamnama',
+    );
     if (filterMode === 'unread') {
-      return notifications.filter(item => !item.is_read);
+      return hukamnamaOnly.filter(item => !item.is_read);
     }
-    return notifications;
+    return hukamnamaOnly;
   }, [filterMode, notifications]);
 
   const sections = useMemo(() => {

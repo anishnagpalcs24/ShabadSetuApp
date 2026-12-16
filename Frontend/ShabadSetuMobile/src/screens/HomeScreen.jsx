@@ -232,10 +232,9 @@ export const HomeScreen = ({ navigation }) => {
       title: 'Nitnem',
       subtitle: 'Daily prayers for disciplined life',
       onPress: () =>
-         
-navigation.navigate('Nitnem', {
-            screen: 'NitnemList',
-          })
+        navigation.navigate('Nitnem', {
+          screen: 'Nitnem',
+        }),
     },
 
     {

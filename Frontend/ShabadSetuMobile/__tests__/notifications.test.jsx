@@ -1,9 +1,11 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserPreferencesProvider } from '../src/context/UserPreferencesContext';
 import { NotificationProvider } from '../src/context/NotificationContext';
 import { NotificationsScreen } from '../src/screens/NotificationsScreen';
 import { FeedbackScreen } from '../src/screens/FeedbackScreen';
+import { fetchMobileNotifications } from '../src/services/notificationsService';
 
 const collectText = node => {
   if (!node) return '';
@@ -23,6 +25,15 @@ describe('Mobile Notifications and Feedback integration', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     global.fetch = jest.fn(async url => {
+      if (String(url).includes('/notifications/register-device')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { device: { device_id: 'test-dev' }, deviceToken: 'tok-test-123' },
+          }),
+        };
+      }
       if (String(url).includes('/notifications?')) {
         return {
           ok: true,
@@ -74,6 +85,95 @@ describe('Mobile Notifications and Feedback integration', () => {
     await act(async () => {
       tree.unmount();
     });
+  });
+
+  test('strips manual admin notifications and retains only the newest Hukamnama notification', async () => {
+    global.fetch = jest.fn(async url => {
+      if (String(url).includes('/notifications/register-device')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { device: { device_id: 'test-dev' }, deviceToken: 'tok-test-123' },
+          }),
+        };
+      }
+      if (String(url).includes('/notifications?')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              unreadCount: 4,
+              notifications: [
+                {
+                  id: 'manual-1',
+                  title: 'Welcome To Shabad Setu',
+                  message: 'Update ShabadSetu',
+                  type: 'app_update',
+                  is_read: false,
+                  created_at: '2026-12-16T08:00:00.000Z',
+                },
+                {
+                  id: 'manual-2',
+                  title: 'Anish Test',
+                  message: 'Manual notice',
+                  type: 'announcement',
+                  is_read: false,
+                  created_at: '2026-12-16T07:00:00.000Z',
+                },
+                {
+                  id: 'hukam-old',
+                  title: "Yesterday's Hukamnama",
+                  message: 'Old Hukamnama',
+                  type: 'hukamnama',
+                  hukamnama_date: '2026-12-15',
+                  is_read: false,
+                  created_at: '2026-12-15T06:00:00.000Z',
+                },
+                {
+                  id: 'hukam-new',
+                  title: "Today's Hukamnama is here",
+                  message: 'New Hukamnama (2026-12-16 · Ang 608)',
+                  type: 'hukamnama',
+                  hukamnama_date: '2026-12-16',
+                  is_read: false,
+                  created_at: '2026-12-16T06:00:00.000Z',
+                },
+              ],
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ success: true, data: { items: [] } }),
+      };
+    });
+
+    const result = await fetchMobileNotifications();
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].id).toBe('hukam-new');
+    expect(result.unreadCount).toBe(1);
+
+    // Offline cache fallback also strips legacy manual notices
+    global.fetch = jest.fn(async () => {
+      throw new Error('Offline');
+    });
+    await AsyncStorage.setItem(
+      '@shabadsetu_notifications_cache',
+      JSON.stringify({
+        items: [
+          { id: 'manual-cache', title: 'Manual', type: 'announcement', is_read: false },
+          { id: 'hukam-cache', title: 'Today Hukamnama', type: 'hukamnama', hukamnama_date: '2026-12-16', is_read: false },
+        ],
+        unreadCount: 2,
+      }),
+    );
+    const cachedRes = await fetchMobileNotifications();
+    expect(cachedRes.fromCache).toBe(true);
+    expect(cachedRes.items).toHaveLength(1);
+    expect(cachedRes.items[0].id).toBe('hukam-cache');
   });
 
   test('FeedbackScreen renders categories and submit button cleanly', async () => {

@@ -1,10 +1,36 @@
 # Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /usr/local/Cellar/android-sdk/24.3.3/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep React Native / Hermes / Native TurboModules & Third-Party SDK classes intact during R8 minification.
 
-# Add any project specific keep options here:
+-keep class com.shabadsetumobile.** { *; }
+
+# Keep Razorpay checkout WebView / JS bridges and SDK callbacks
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.razorpay.** { *; }
+-dontwarn com.razorpay.**
+
+# Keep Notifee local notification channels, actions & WorkManager classes
+-keep class app.notifee.core.** { *; }
+-keep class io.invertase.notifee.** { *; }
+-dontwarn app.notifee.**
+
+# Keep op-sqlite JNI / TurboModule classes
+-keep class com.op.** { *; }
+
+# Keep react-native-audio-pro & Media3 playback service classes
+-keep class dev.doublesymmetry.** { *; }
+-keep class androidx.media3.** { *; }
+
+# Keep SVG & blur overlay view managers
+-keep class com.horcrux.svg.** { *; }
+-keep class com.bluroverlay.** { *; }
+
+# Keep Google Mobile Ads / UMP classes intact
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
+
+# Common OkHttp / Okio optional warnings
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**

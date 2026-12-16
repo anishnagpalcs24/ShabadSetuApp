@@ -3,10 +3,14 @@ import hukamnamaScheduler from "../services/hukamnamaScheduler.service.js";
 import adminPortalService from "../services/adminPortal.service.js";
 import { sendSuccess } from "../utils/api-response.js";
 
+const readDeviceToken = (req) =>
+  req.get("x-device-token") || req.body?.deviceToken || req.query?.deviceToken || null;
+
 export const registerMobileDevice = async (req, res, next) => {
   try {
-    const device = await notificationService.registerDevice({
+    const { device, deviceToken } = await notificationService.registerDevice({
       deviceId: req.body?.deviceId,
+      deviceToken: readDeviceToken(req),
       userId: req.user?.id || null,
       fcmToken: req.body?.fcmToken,
       platform: req.body?.platform || "android",
@@ -17,7 +21,7 @@ export const registerMobileDevice = async (req, res, next) => {
     return sendSuccess(res, {
       statusCode: 200,
       message: "Device notification registration updated",
-      data: { device },
+      data: { device, ...(deviceToken ? { deviceToken } : {}) },
     });
   } catch (error) {
     next(error);
@@ -29,6 +33,7 @@ export const getMobileNotifications = async (req, res, next) => {
     await hukamnamaScheduler.ensureTodayHukamnamaSynced().catch(() => null);
     const data = await notificationService.listForMobileDevice({
       deviceId: req.query.deviceId,
+      deviceToken: readDeviceToken(req),
       userId: req.user?.id || null,
       limit: req.query.limit,
     });
@@ -47,6 +52,8 @@ export const markMobileNotificationRead = async (req, res, next) => {
     const result = await notificationService.markAsRead({
       notificationId: req.params.id,
       deviceId: req.body?.deviceId || req.query?.deviceId,
+      deviceToken: readDeviceToken(req),
+      userId: req.user?.id || null,
     });
     return sendSuccess(res, {
       statusCode: 200,
@@ -62,6 +69,7 @@ export const markAllMobileNotificationsRead = async (req, res, next) => {
   try {
     const result = await notificationService.markAllAsRead({
       deviceId: req.body?.deviceId || req.query?.deviceId,
+      deviceToken: readDeviceToken(req),
       userId: req.user?.id || null,
     });
     return sendSuccess(res, {

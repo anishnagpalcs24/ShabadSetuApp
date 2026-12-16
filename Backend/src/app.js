@@ -20,11 +20,17 @@ app.use(
 );
 
 // CORS configuration supporting Production Vercel and Local Development
+const isProductionEnv =
+  env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+
 const defaultAllowedOrigins = [
   "https://shabadsetu.vercel.app",
   "https://shabad-setu.vercel.app",
   "https://shabadsetu-backend.vercel.app",
-  "https://shabad-setu-app.vercel.app",
+  "https://shabad-setu-app.vercel.app"
+];
+
+const devAllowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:3000",
@@ -36,23 +42,26 @@ const envOrigins = [
   ...(env.FRONTEND_URL ? env.FRONTEND_URL.split(",") : [])
 ]
   .map((o) => o.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
+  .filter((o) => o && o !== "*");
 
-const allowedOrigins = Array.from(new Set([...defaultAllowedOrigins, ...envOrigins]));
+const allowedOrigins = Array.from(
+  new Set([
+    ...defaultAllowedOrigins,
+    ...(isProductionEnv ? [] : devAllowedOrigins),
+    ...envOrigins
+  ])
+);
 
 const isAllowedOrigin = (origin) => {
   if (!origin) return true; // Mobile apps, curl, server-to-server, health checks
   const normalized = origin.trim().replace(/\/+$/, "");
-  if (allowedOrigins.includes(normalized) || allowedOrigins.includes("*")) {
+  if (allowedOrigins.includes(normalized)) {
     return true;
   }
   try {
     const url = new URL(normalized);
-    if (url.hostname.endsWith(".vercel.app")) {
-      return true;
-    }
     if (
-      env.NODE_ENV !== "production" &&
+      !isProductionEnv &&
       (url.hostname === "localhost" || url.hostname === "127.0.0.1")
     ) {
       return true;

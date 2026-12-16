@@ -9,13 +9,27 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 
+const rawNodeEnv = process.env.NODE_ENV || "development";
+const isProduction =
+  rawNodeEnv === "production" || Boolean(process.env.VERCEL);
+
+const DEV_JWT_ACCESS_SECRET = "default_jwt_access_secret_development_only";
+const DEV_JWT_REFRESH_SECRET = "default_jwt_refresh_secret_development_only";
+const DEV_ADMIN_JWT_SECRET = "default_admin_jwt_secret_development_only";
+
 const env = {
-  NODE_ENV: process.env.NODE_ENV || "development",
+  NODE_ENV: rawNodeEnv,
   PORT: parseInt(process.env.PORT, 10) || 3000,
   DATABASE_URL: process.env.DATABASE_URL || "",
-  
-  JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET || "default_jwt_access_secret_development_only",
-  JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || process.env.JWT_ACCESS_SECRET || "default_jwt_refresh_secret_development_only",
+
+  JWT_ACCESS_SECRET: isProduction
+    ? process.env.JWT_ACCESS_SECRET || ""
+    : process.env.JWT_ACCESS_SECRET || DEV_JWT_ACCESS_SECRET,
+  JWT_REFRESH_SECRET: isProduction
+    ? process.env.JWT_REFRESH_SECRET || ""
+    : process.env.JWT_REFRESH_SECRET ||
+      process.env.JWT_ACCESS_SECRET ||
+      DEV_JWT_REFRESH_SECRET,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || "15m",
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || "7d",
   
@@ -38,10 +52,9 @@ const env = {
   RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || "",
   RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || "",
 
-  ADMIN_JWT_SECRET:
-    process.env.ADMIN_JWT_SECRET ||
-    process.env.JWT_ACCESS_SECRET ||
-    "default_admin_jwt_secret_development_only",
+  ADMIN_JWT_SECRET: isProduction
+    ? process.env.ADMIN_JWT_SECRET || ""
+    : process.env.ADMIN_JWT_SECRET || DEV_ADMIN_JWT_SECRET,
   ADMIN_TOKEN_EXPIRES_IN: process.env.ADMIN_TOKEN_EXPIRES_IN || "8h",
   ADMIN_BOOTSTRAP_SECRET: process.env.ADMIN_BOOTSTRAP_SECRET || "",
   CRON_SECRET: process.env.CRON_SECRET || "",
@@ -64,12 +77,53 @@ const env = {
   )
 };
 
-if (env.NODE_ENV === "production" || process.env.VERCEL) {
+if (isProduction) {
+  const issues = [];
   if (!process.env.DATABASE_URL) {
-    throw new Error("CRITICAL: Environment variable DATABASE_URL is required in production!");
+    issues.push("DATABASE_URL is required");
+  } else if (
+    process.env.DATABASE_URL.includes("localhost") ||
+    process.env.DATABASE_URL.includes("127.0.0.1")
+  ) {
+    issues.push("DATABASE_URL must not target localhost/127.0.0.1 in production");
   }
-  if (!process.env.JWT_ACCESS_SECRET && !env.JWT_ACCESS_SECRET) {
-    throw new Error("CRITICAL: Environment variable JWT_ACCESS_SECRET is required in production!");
+
+  const secretFields = [
+    ["JWT_ACCESS_SECRET", 32, DEV_JWT_ACCESS_SECRET],
+    ["JWT_REFRESH_SECRET", 32, DEV_JWT_REFRESH_SECRET],
+    ["ADMIN_JWT_SECRET", 32, DEV_ADMIN_JWT_SECRET],
+    ["ADMIN_BOOTSTRAP_SECRET", 16, ""],
+  ];
+
+  for (const [name, minLen, devDefault] of secretFields) {
+    const val = String(process.env[name] || "").trim();
+    if (!val) {
+      issues.push(`${name} is required`);
+    } else if (val.length < minLen) {
+      issues.push(`${name} must be at least ${minLen} characters`);
+    } else if (devDefault && val === devDefault) {
+      issues.push(`${name} must not use a development default`);
+    }
+  }
+
+  const accessVal = String(process.env.JWT_ACCESS_SECRET || "").trim();
+  const refreshVal = String(process.env.JWT_REFRESH_SECRET || "").trim();
+  const adminVal = String(process.env.ADMIN_JWT_SECRET || "").trim();
+  if (
+    accessVal &&
+    refreshVal &&
+    adminVal &&
+    new Set([accessVal, refreshVal, adminVal]).size !== 3
+  ) {
+    issues.push(
+      "JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, and ADMIN_JWT_SECRET must be separate distinct values"
+    );
+  }
+
+  if (issues.length > 0) {
+    throw new Error(
+      `CRITICAL: Production environment configuration error: ${issues.join("; ")}`
+    );
   }
 }
 

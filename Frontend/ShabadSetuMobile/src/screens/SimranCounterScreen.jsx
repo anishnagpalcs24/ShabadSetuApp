@@ -28,7 +28,7 @@ const getDefaultState = () => ({
 });
 
 export const SimranCounterScreen = () => {
-  const { colors } = useUserPreferences();
+  const { colors, isDark } = useUserPreferences();
   const [counter, setCounter] = useState(getDefaultState);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -110,23 +110,82 @@ export const SimranCounterScreen = () => {
   const todayCount =
     counter.date === getLocalDateKey() ? counter.count : 0;
   const progress = Math.min(100, (todayCount / counter.goal) * 100);
+  const goalReached = todayCount >= counter.goal;
+
+  const themePalette = isDark
+    ? {
+        eyebrowBg: colors.accentSoft,
+        eyebrowBorder: colors.accentBorder,
+        eyebrowText: colors.accent,
+        outerRingBg: colors.surface_2,
+        outerRingBorder: colors.border_2,
+        innerRingBg: colors.background,
+        innerRingBorder: goalReached ? colors.success : colors.accent,
+        mantraColor: colors.accent,
+        goalPanelBg: colors.surface_2,
+        goalPanelBorder: colors.border,
+        goalValueColor: goalReached ? colors.success : colors.accent,
+        trackBg: colors.borderSubtle,
+        fillBg: goalReached ? colors.success : colors.accent,
+        pillBg: colors.surface,
+        pillBorder: colors.border,
+        pillActiveBg: colors.iconBgPrimary,
+        pillActiveBorder: colors.accent,
+        ctaBg: colors.iconBgPrimary,
+        ctaBorder: colors.accentBorder,
+      }
+    : {
+        eyebrowBg: colors.primaryLight,
+        eyebrowBorder: 'rgba(30, 70, 57, 0.18)',
+        eyebrowText: colors.primary,
+        outerRingBg: colors.primaryLight,
+        outerRingBorder: 'rgba(30, 70, 57, 0.20)',
+        innerRingBg: colors.surfaceElevated,
+        innerRingBorder: goalReached ? colors.success : colors.primary,
+        mantraColor: colors.primary,
+        goalPanelBg: '#F4F8F6',
+        goalPanelBorder: 'rgba(30, 70, 57, 0.14)',
+        goalValueColor: goalReached ? colors.success : colors.primary,
+        trackBg: '#DCE8E2',
+        fillBg: goalReached ? colors.success : colors.primary,
+        pillBg: colors.surface,
+        pillBorder: colors.border,
+        pillActiveBg: colors.primary,
+        pillActiveBorder: colors.primaryHover,
+        ctaBg: colors.primary,
+        ctaBorder: colors.primaryHover,
+      };
 
   return (
     <SafeAreaView
       edges={['bottom']}
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <View
           style={[
             styles.card,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.eyebrow, { color: colors.accent }]}>
-            WAHEGURU SIMRAN
-          </Text>
-          <Text style={[styles.title, { color: colors.text }]}>
+          <View
+            style={[
+              styles.eyebrowPill,
+              {
+                backgroundColor: themePalette.eyebrowBg,
+                borderColor: themePalette.eyebrowBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.eyebrow, { color: themePalette.eyebrowText }]}>
+              WAHEGURU SIMRAN
+            </Text>
+          </View>
+
+          <Text style={[styles.title, { color: colors.heading }]}>
             Pause and remember
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
@@ -136,68 +195,109 @@ export const SimranCounterScreen = () => {
 
           <View
             style={[
-              styles.counterCircle,
-              { borderColor: colors.accent, backgroundColor: colors.surfaceHover },
+              styles.counterOuterRing,
+              {
+                backgroundColor: themePalette.outerRingBg,
+                borderColor: themePalette.outerRingBorder,
+              },
             ]}
           >
-            <Text style={[styles.mantra, { color: colors.accent }]}>
-              ਵਾਹਿਗੁਰੂ
-            </Text>
-            <Text style={[styles.count, { color: colors.text }]}>
-              {loading ? '—' : todayCount}
-            </Text>
-            <Text style={[styles.countLabel, { color: colors.textSecondary }]}>
-              repetitions today
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tap counter circle for Waheguru repetition"
+              disabled={loading || saving}
+              onPress={increment}
+              style={({ pressed }) => [
+                styles.counterCircle,
+                {
+                  borderColor: themePalette.innerRingBorder,
+                  backgroundColor: themePalette.innerRingBg,
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.mantra, { color: themePalette.mantraColor }]}>
+                ਵਾਹਿਗੁਰੂ
+              </Text>
+              <Text style={[styles.count, { color: colors.text }]}>
+                {loading ? '—' : todayCount}
+              </Text>
+              <Text style={[styles.countLabel, { color: colors.muted }]}>
+                repetitions today
+              </Text>
+            </Pressable>
           </View>
 
-          <View style={styles.goalHeader}>
-            <Text style={[styles.goalLabel, { color: colors.text }]}>
-              TODAY&apos;S GOAL
-            </Text>
-            <Text style={[styles.goalValue, { color: colors.accent }]}>
-              {todayCount} / {counter.goal}
-            </Text>
-          </View>
-          <View style={[styles.track, { backgroundColor: colors.borderSubtle }]}>
+          <View
+            style={[
+              styles.goalSection,
+              {
+                backgroundColor: themePalette.goalPanelBg,
+                borderColor: themePalette.goalPanelBorder,
+              },
+            ]}
+          >
+            <View style={styles.goalHeader}>
+              <Text style={[styles.goalLabel, { color: colors.textSecondary }]}>
+                TODAY&apos;S GOAL
+              </Text>
+              <Text
+                style={[
+                  styles.goalValue,
+                  { color: themePalette.goalValueColor },
+                ]}
+              >
+                {todayCount} / {counter.goal}
+                {goalReached ? ' · Complete' : ''}
+              </Text>
+            </View>
             <View
-              style={[
-                styles.fill,
-                { width: `${progress}%`, backgroundColor: colors.accent },
-              ]}
-            />
-          </View>
-          <View style={styles.goalOptions}>
-            {GOALS.map(goal => {
-              const selected = counter.goal === goal;
-              return (
-                <Pressable
-                  key={goal}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  disabled={saving}
-                  onPress={() => saveCounter({ ...counter, goal })}
-                  style={[
-                    styles.goalOption,
-                    {
-                      backgroundColor: selected
-                        ? colors.primary
-                        : colors.surfaceHover,
-                      borderColor: selected ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
+              style={[styles.track, { backgroundColor: themePalette.trackBg }]}
+            >
+              <View
+                style={[
+                  styles.fill,
+                  {
+                    width: `${progress}%`,
+                    backgroundColor: themePalette.fillBg,
+                  },
+                ]}
+              />
+            </View>
+            <View style={styles.goalOptions}>
+              {GOALS.map(goal => {
+                const selected = counter.goal === goal;
+                return (
+                  <Pressable
+                    key={goal}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    disabled={saving}
+                    onPress={() => saveCounter({ ...counter, goal })}
                     style={[
-                      styles.goalOptionText,
-                      { color: selected ? colors.onPrimary : colors.text },
+                      styles.goalOption,
+                      {
+                        backgroundColor: selected
+                          ? themePalette.pillActiveBg
+                          : themePalette.pillBg,
+                        borderColor: selected
+                          ? themePalette.pillActiveBorder
+                          : themePalette.pillBorder,
+                      },
                     ]}
                   >
-                    {goal}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                    <Text
+                      style={[
+                        styles.goalOptionText,
+                        { color: selected ? colors.onPrimary : colors.text },
+                      ]}
+                    >
+                      {goal}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           <Pressable
@@ -205,11 +305,12 @@ export const SimranCounterScreen = () => {
             accessibilityLabel="Count one Waheguru repetition"
             disabled={loading || saving}
             onPress={increment}
-            style={[
+            style={({ pressed }) => [
               styles.countButton,
               {
-                backgroundColor: colors.primary,
-                opacity: loading || saving ? 0.6 : 1,
+                backgroundColor: themePalette.ctaBg,
+                borderColor: themePalette.ctaBorder,
+                opacity: loading || saving ? 0.6 : pressed ? 0.88 : 1,
               },
             ]}
           >
@@ -226,10 +327,8 @@ export const SimranCounterScreen = () => {
             <Text
               style={[
                 styles.resetText,
-                {
-                  color: colors.textSecondary,
-                  opacity: todayCount === 0 ? 0.5 : 1,
-                },
+                { color: colors.muted },
+                todayCount === 0 && styles.resetTextDisabled,
               ]}
             >
               Reset today&apos;s count
@@ -256,10 +355,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACING.md,
   },
+  eyebrowPill: {
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 4,
+  },
   eyebrow: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 11,
-    letterSpacing: 0.9,
+    fontSize: 10.5,
+    letterSpacing: 1,
   },
   title: {
     fontFamily: FONTS.editorialSemiBold,
@@ -272,19 +377,35 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
+  counterOuterRing: {
+    width: 232,
+    height: 232,
+    marginVertical: SPACING.xs,
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+  },
   counterCircle: {
-    width: 218,
-    height: 218,
-    marginVertical: SPACING.sm,
+    width: '100%',
+    height: '100%',
     borderWidth: 1.5,
     borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
   },
-  mantra: { fontFamily: FONTS.gurbaniMedium, fontSize: 23 },
-  count: { fontFamily: FONTS.editorialSemiBold, fontSize: 43, lineHeight: 50 },
+  mantra: { fontFamily: FONTS.gurbaniMedium, fontSize: 24 },
+  count: { fontFamily: FONTS.editorialSemiBold, fontSize: 44, lineHeight: 50 },
   countLabel: { fontFamily: FONTS.uiRegular, fontSize: 12 },
+  goalSection: {
+    width: '100%',
+    borderWidth: 1,
+    borderRadius: RADII.lg,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+  },
   goalHeader: {
     width: '100%',
     flexDirection: 'row',
@@ -294,17 +415,17 @@ const styles = StyleSheet.create({
   goalLabel: {
     fontFamily: FONTS.uiSemiBold,
     fontSize: 11,
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
   goalValue: { fontFamily: FONTS.uiSemiBold, fontSize: 13 },
   track: {
     width: '100%',
-    height: 8,
+    height: 7,
     borderRadius: RADII.full,
     overflow: 'hidden',
   },
   fill: { height: '100%', borderRadius: RADII.full },
-  goalOptions: { width: '100%', flexDirection: 'row', gap: SPACING.sm },
+  goalOptions: { width: '100%', flexDirection: 'row', gap: SPACING.sm, marginTop: 2 },
   goalOption: {
     flex: 1,
     minHeight: 38,
@@ -317,13 +438,15 @@ const styles = StyleSheet.create({
   countButton: {
     width: '100%',
     minHeight: 50,
+    borderWidth: 1,
     borderRadius: RADII.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   countButtonText: { fontFamily: FONTS.uiSemiBold, fontSize: 15 },
-  resetButton: { padding: SPACING.sm },
+  resetButton: { padding: SPACING.xs },
   resetText: { fontFamily: FONTS.uiMedium, fontSize: 12 },
+  resetTextDisabled: { opacity: 0.45 },
   error: {
     marginTop: SPACING.md,
     fontFamily: FONTS.uiMedium,

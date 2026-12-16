@@ -1,9 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import crypto from "node:crypto";
 import app from "../src/app.js";
 import db from "../src/config/db.js";
 import notificationService from "../src/services/notification.service.js";
+import adminAuthService from "../src/services/adminAuth.service.js";
 import hukamnamaScheduler from "../src/services/hukamnamaScheduler.service.js";
 import analyticsService from "../src/services/analytics.service.js";
 import { requireRole } from "../src/middleware/adminAuth.js";
@@ -211,7 +213,7 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
     );
   });
 
-  test("8. dispatchPersistedNotification expires previous hukamnama notifications only on hukamnama send", async () => {
+  test("8. dispatchPersistedNotification deletes previous hukamnama notifications only on hukamnama send", async () => {
     const origQuery = db.query.bind(db);
     const origResolve = notificationService.resolveAudienceDevices;
     const queries = [];
@@ -236,11 +238,12 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
         body: "Read now",
       });
 
-      const expireQuery = queries.find((q) =>
+      const deleteQuery = queries.find((q) =>
+        String(q.sql).includes("DELETE FROM notifications") &&
         String(q.sql).includes("WHERE type = 'hukamnama'")
       );
-      assert.ok(expireQuery, "Should expire previous hukamnama notifications");
-      assert.deepEqual(expireQuery.params, ["new-hukam-id"]);
+      assert.ok(deleteQuery, "Should delete previous hukamnama notifications");
+      assert.deepEqual(deleteQuery.params, ["new-hukam-id"]);
 
       queries.length = 0;
       await notificationService.dispatchPersistedNotification({
@@ -260,5 +263,140 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
       db.query = origQuery;
       notificationService.resolveAudienceDevices = origResolve;
     }
+  });
+
+  test("9. Device notifications require valid X-Device-Token, keep GET read-only, and block admin_test leak", async () => {
+    const origQuery = db.query.bind(db);
+    const queries = [];
+    let storedHash = null;
+
+    db.query = async (sql, params) => {
+      const sqlStr = String(sql);
+      queries.push({ sql: sqlStr, params });
+      if (sqlStr.includes("FROM mobile_devices WHERE device_id")) {
+        if (!storedHash) return { rows: [] };
+        return {
+          rows: [
+            {
+              device_id: params[0],
+              user_id: null,
+              device_token_hash: storedHash,
+            },
+          ],
+        };
+      }
+      if (sqlStr.includes("INSERT INTO mobile_devices")) {
+        storedHash = params[3];
+        return {
+          rows: [
+            {
+              id: "dev-uuid-1",
+              device_id: params[0],
+              platform: params[4],
+              notifications_enabled: true,
+              hukamnama_enabled: true,
+            },
+          ],
+        };
+      }
+      if (sqlStr.includes("FROM notifications n")) {
+        return { rows: [] };
+      }
+      return { rows: [] };
+    };
+
+    try {
+      const regRes = await notificationService.registerDevice({
+        deviceId: "device-sec-1",
+      });
+      assert.ok(regRes.deviceToken, "First registration issues deviceToken");
+
+      // Attacker trying to overwrite without deviceToken must fail
+      await assert.rejects(
+        () =>
+          notificationService.registerDevice({
+            deviceId: "device-sec-1",
+            fcmToken: "hijack-token",
+          }),
+        (err) => err?.statusCode === 401
+      );
+
+      // GET without token fails
+      await assert.rejects(
+        () =>
+          notificationService.listForMobileDevice({
+            deviceId: "device-sec-1",
+          }),
+        (err) => err?.statusCode === 401
+      );
+
+      // Valid token succeeds with zero INSERT/UPDATE during GET
+      queries.length = 0;
+      await notificationService.listForMobileDevice({
+        deviceId: "device-sec-1",
+        deviceToken: regRes.deviceToken,
+      });
+      const writesOnGet = queries.filter(
+        (q) =>
+          q.sql.includes("INSERT INTO") || q.sql.includes("UPDATE ")
+      );
+      assert.equal(writesOnGet.length, 0);
+
+      const feedQuery = queries.find((q) => q.sql.includes("FROM notifications n"));
+      assert.ok(feedQuery.sql.includes("n.type = 'hukamnama'"));
+      assert.ok(!feedQuery.sql.includes("target_device_id IS NULL"));
+      assert.equal(typeof crypto.timingSafeEqual, "function");
+    } finally {
+      db.query = origQuery;
+    }
+  });
+
+  test("10. adminAuthService.bootstrapSuperAdmin enforces valid email, strong password, and secret", async () => {
+    const origHasAny = adminAuthService.hasAnyAdmin;
+    adminAuthService.hasAnyAdmin = async () => false;
+
+    try {
+      await assert.rejects(
+        () =>
+          adminAuthService.bootstrapSuperAdmin({
+            name: "Admin",
+            email: "bad-email",
+            password: "Password123",
+            bootstrapSecret: "",
+          }),
+        (err) => err?.statusCode === 400 || err?.statusCode === 403
+      );
+
+      await assert.rejects(
+        () =>
+          adminAuthService.bootstrapSuperAdmin({
+            name: "Admin",
+            email: "admin@shabadsetu.app",
+            password: "short",
+            bootstrapSecret: "",
+          }),
+        (err) => err?.statusCode === 400 || err?.statusCode === 403
+      );
+    } finally {
+      adminAuthService.hasAnyAdmin = origHasAny;
+    }
+  });
+
+  test("11. CORS rejects arbitrary *.vercel.app origins while allowing shabadsetu.vercel.app", async () => {
+    await withTestServer(async (baseUrl) => {
+      const evilRes = await fetch(`${baseUrl}/health`, {
+        headers: { Origin: "https://evil-attacker.vercel.app" },
+      });
+      assert.equal(evilRes.status, 403);
+
+      const goodRes = await fetch(`${baseUrl}/health`, {
+        headers: { Origin: "https://shabadsetu.vercel.app" },
+      });
+      assert.equal(goodRes.status, 200);
+      assert.equal(
+        goodRes.headers.get("access-control-allow-origin"),
+        "https://shabadsetu.vercel.app"
+      );
+    });
   });
 });

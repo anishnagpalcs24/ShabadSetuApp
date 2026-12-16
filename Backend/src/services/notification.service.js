@@ -1,7 +1,22 @@
+import crypto from "node:crypto";
 import db, { withTransaction } from "../config/db.js";
 import fcmService from "./fcm.service.js";
 import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const hashDeviceToken = (token) =>
+  crypto.createHash("sha256").update(String(token || "")).digest("hex");
+
+const matchesDeviceToken = (providedToken, storedHash) => {
+  if (!providedToken || !storedHash) return false;
+  const computed = Buffer.from(hashDeviceToken(String(providedToken).trim()), "utf8");
+  const expected = Buffer.from(String(storedHash), "utf8");
+  if (computed.length !== expected.length) return false;
+  return crypto.timingSafeEqual(computed, expected);
+};
 
 const buildAudienceDevicesQuery = ({
   targetAudience,
@@ -131,13 +146,9 @@ export const notificationService = {
     if (notificationRow.type === "hukamnama" && finalStatus === "sent") {
       await db.query(
         `
-        UPDATE notifications
-        SET
-          expires_at = CURRENT_TIMESTAMP,
-          updated_at = CURRENT_TIMESTAMP
+        DELETE FROM notifications
         WHERE type = 'hukamnama'
           AND id <> $1
-          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
         `,
         [notificationRow.id]
       );
@@ -374,6 +385,7 @@ export const notificationService = {
   // Mobile-facing device registration & notification feed
   async registerDevice({
     deviceId,
+    deviceToken = null,
     fcmToken = null,
     platform = "android",
     appVersion = null,
@@ -387,16 +399,41 @@ export const notificationService = {
       throw new AppError("deviceId is required.", 400);
     }
 
+    const existingRes = await db.query(
+      `SELECT device_id, user_id, device_token_hash FROM mobile_devices WHERE device_id = $1 LIMIT 1`,
+      [cleanDeviceId]
+    );
+    const existing = existingRes.rows[0] || null;
+
+    let issuedDeviceToken = null;
+    let nextTokenHash = existing?.device_token_hash || null;
+
+    if (existing?.device_token_hash) {
+      const authorizedByUser = Boolean(
+        userId && existing.user_id && String(existing.user_id) === String(userId)
+      );
+      if (
+        !authorizedByUser &&
+        !matchesDeviceToken(deviceToken, existing.device_token_hash)
+      ) {
+        throw new AppError("Invalid or missing device authentication token.", 401);
+      }
+    } else {
+      issuedDeviceToken = crypto.randomBytes(32).toString("hex");
+      nextTokenHash = hashDeviceToken(issuedDeviceToken);
+    }
+
     const { rows } = await db.query(
       `
       INSERT INTO mobile_devices (
-        device_id, user_id, fcm_token, platform, app_version,
+        device_id, user_id, fcm_token, device_token_hash, platform, app_version,
         notifications_enabled, hukamnama_enabled, announcements_enabled, last_seen_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
       ON CONFLICT (device_id) DO UPDATE SET
         user_id = COALESCE(EXCLUDED.user_id, mobile_devices.user_id),
         fcm_token = COALESCE(EXCLUDED.fcm_token, mobile_devices.fcm_token),
+        device_token_hash = COALESCE(mobile_devices.device_token_hash, EXCLUDED.device_token_hash),
         platform = EXCLUDED.platform,
         app_version = COALESCE(EXCLUDED.app_version, mobile_devices.app_version),
         notifications_enabled = EXCLUDED.notifications_enabled,
@@ -410,6 +447,7 @@ export const notificationService = {
         cleanDeviceId,
         userId || null,
         fcmToken ? String(fcmToken).trim() : null,
+        nextTokenHash,
         platform || "android",
         appVersion || null,
         Boolean(notificationsEnabled),
@@ -418,26 +456,53 @@ export const notificationService = {
       ]
     );
 
-    return rows[0];
+    return {
+      device: rows[0],
+      deviceToken: issuedDeviceToken,
+    };
   },
 
-  async listForMobileDevice({ deviceId, userId = null, limit = 50 }) {
+  async verifyDeviceAccess({ deviceId, deviceToken = null, userId = null }) {
     const cleanDeviceId = String(deviceId || "").trim();
     if (!cleanDeviceId) {
       throw new AppError("deviceId is required.", 400);
     }
 
-    // Ensure device row exists cleanly for read tracking
-    await db.query(
-      `
-      INSERT INTO mobile_devices (device_id, user_id, last_seen_at)
-      VALUES ($1, $2, CURRENT_TIMESTAMP)
-      ON CONFLICT (device_id) DO UPDATE SET
-        user_id = COALESCE(EXCLUDED.user_id, mobile_devices.user_id),
-        last_seen_at = CURRENT_TIMESTAMP
-      `,
-      [cleanDeviceId, userId || null]
+    const { rows } = await db.query(
+      `SELECT device_id, user_id, device_token_hash FROM mobile_devices WHERE device_id = $1 LIMIT 1`,
+      [cleanDeviceId]
     );
+    const deviceRow = rows[0] || null;
+    if (!deviceRow) {
+      throw new AppError("Device is not registered.", 401);
+    }
+
+    const authorizedByUser = Boolean(
+      userId && deviceRow.user_id && String(deviceRow.user_id) === String(userId)
+    );
+    if (!authorizedByUser) {
+      if (
+        !deviceRow.device_token_hash ||
+        !matchesDeviceToken(deviceToken, deviceRow.device_token_hash)
+      ) {
+        throw new AppError("Invalid or missing device authentication token.", 401);
+      }
+    }
+
+    return cleanDeviceId;
+  },
+
+  async listForMobileDevice({
+    deviceId,
+    deviceToken = null,
+    userId = null,
+    limit = 50,
+  }) {
+    const cleanDeviceId = await this.verifyDeviceAccess({
+      deviceId,
+      deviceToken,
+      userId,
+    });
 
     const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
     const { rows } = await db.query(
@@ -459,15 +524,16 @@ export const notificationService = {
       LEFT JOIN user_notifications un
         ON un.notification_id = n.id AND un.device_id = $1
       WHERE n.status = 'sent'
+        AND n.type = 'hukamnama'
         AND (n.expires_at IS NULL OR n.expires_at > CURRENT_TIMESTAMP)
         AND (
           n.target_audience IN ('all', 'android', 'hukamnama_opted_in', 'hukamnama_subscribers', 'announcements_opted_in')
           OR (n.target_audience = 'registered' AND $2::uuid IS NOT NULL)
           OR (n.target_audience IN ('user', 'specific_user') AND n.target_user_id = $2::uuid)
-          OR (n.target_audience = 'admin_test' AND (n.target_device_id = $1 OR n.target_device_id IS NULL))
+          OR (n.target_audience = 'admin_test' AND n.target_device_id = $1)
         )
       ORDER BY COALESCE(n.sent_at, n.created_at) DESC
-      LIMIT $3
+      LIMIT LEAST($3, 1)
       `,
       [cleanDeviceId, userId || null, safeLimit]
     );
@@ -479,11 +545,15 @@ export const notificationService = {
     };
   },
 
-  async markAsRead({ notificationId, deviceId }) {
-    const cleanDeviceId = String(deviceId || "").trim();
-    if (!cleanDeviceId) {
-      throw new AppError("deviceId is required.", 400);
+  async markAsRead({ notificationId, deviceId, deviceToken = null, userId = null }) {
+    if (!UUID_REGEX.test(String(notificationId || "").trim())) {
+      throw new AppError("Valid notificationId UUID is required.", 400);
     }
+    const cleanDeviceId = await this.verifyDeviceAccess({
+      deviceId,
+      deviceToken,
+      userId,
+    });
     await db.query(
       `
       INSERT INTO user_notifications (notification_id, device_id, is_read, read_at)
@@ -497,13 +567,15 @@ export const notificationService = {
     return { notificationId, isRead: true };
   },
 
-  async markAllAsRead({ deviceId, userId = null }) {
-    const cleanDeviceId = String(deviceId || "").trim();
-    if (!cleanDeviceId) {
-      throw new AppError("deviceId is required.", 400);
-    }
+  async markAllAsRead({ deviceId, deviceToken = null, userId = null }) {
+    const cleanDeviceId = await this.verifyDeviceAccess({
+      deviceId,
+      deviceToken,
+      userId,
+    });
     const { notifications } = await this.listForMobileDevice({
       deviceId: cleanDeviceId,
+      deviceToken,
       userId,
       limit: 100,
     });

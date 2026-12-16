@@ -57,7 +57,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -121,11 +121,27 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Uses release upload keystore when android/keystore.properties (or MYAPP_UPLOAD_* env/props) is set;
-            // Play Store upload REQUIRES configuring a release upload keystore rather than debug.keystore.
-            signingConfig signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
+            // Requires android/keystore.properties (or MYAPP_UPLOAD_* env/props) targeting
+            // android/app/shabadsetu-upload-key.keystore — never silently falls back to debug signing.
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def isReleaseTask = taskGraph.allTasks.any { t ->
+        def name = t.name.toLowerCase()
+        (name.contains("release") && (name.contains("assemble") || name.contains("bundle") || name.contains("sign")))
+    }
+    if (isReleaseTask) {
+        def rel = android.signingConfigs.release
+        if (rel.storeFile == null || !rel.storeFile.exists() || !rel.storePassword || !rel.keyAlias || !rel.keyPassword) {
+            throw new GradleException(
+                "Release signing aborted: android/keystore.properties (or MYAPP_UPLOAD_* env vars) must be configured for android/app/shabadsetu-upload-key.keystore."
+            )
         }
     }
 }

@@ -7,11 +7,8 @@ import React, {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
-import { getApps } from '@react-native-firebase/app';
-import messaging from '@react-native-firebase/messaging';
 import notifee, { EventType } from '@notifee/react-native';
 import {
-  displayForegroundPushNotice,
   ensureAndroidNotificationPermission,
   fetchMobileNotifications,
   fetchPublishedAppContent,
@@ -189,46 +186,6 @@ export const NotificationProvider = ({ children, navigationRef }) => {
         });
         if (typeof unsubNotifee === 'function') {
           unsubscribeFns.push(unsubNotifee);
-        }
-      }
-
-      const apps = typeof getApps === 'function' ? getApps() : [];
-      if (Array.isArray(apps) && apps.length > 0) {
-        try {
-          const msg = messaging();
-          const unsubToken = msg.onTokenRefresh(() => {
-            registerDeviceWithBackend().catch(() => {});
-          });
-          const unsubForeground = msg.onMessage(async remoteMessage => {
-            await displayForegroundPushNotice(remoteMessage);
-            refreshNotifications({ silent: true });
-          });
-          const unsubOpened = msg.onNotificationOpenedApp(remoteMessage => {
-            const d = remoteMessage?.data || {};
-            navigateForNotification(
-              navigationRef,
-              d.action_route || d.actionRoute || 'Hukamnama',
-            );
-            refreshNotifications({ silent: true });
-          });
-          msg
-            .getInitialNotification()
-            .then(initialMsg => {
-              if (initialMsg?.data) {
-                const d = initialMsg.data;
-                setTimeout(() => {
-                  navigateForNotification(
-                    navigationRef,
-                    d.action_route || d.actionRoute || 'Hukamnama',
-                  );
-                }, 400);
-              }
-            })
-            .catch(() => {});
-
-          unsubscribeFns.push(unsubToken, unsubForeground, unsubOpened);
-        } catch {
-          // Firebase initialization unavailable cleanly guarded
         }
       }
     };

@@ -10,6 +10,16 @@ import {
 } from "../middleware/adminAuth.js";
 
 const BCRYPT_ROUNDS = 12;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const timingSafeStringEqual = (provided, expected) => {
+  const a = Buffer.from(String(provided || ""), "utf8");
+  const b = Buffer.from(String(expected || ""), "utf8");
+  if (a.length === 0 || a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+};
 
 export const adminAuthService = {
   async hasAnyAdmin() {
@@ -65,9 +75,18 @@ export const adminAuthService = {
       );
     }
 
+    const isProd = env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+    const configuredSecret = String(env.ADMIN_BOOTSTRAP_SECRET || "").trim();
+    if (isProd && !configuredSecret) {
+      throw new AppError(
+        "Admin bootstrap is disabled in production until ADMIN_BOOTSTRAP_SECRET is configured.",
+        403
+      );
+    }
+
     if (
-      env.ADMIN_BOOTSTRAP_SECRET &&
-      bootstrapSecret !== env.ADMIN_BOOTSTRAP_SECRET
+      configuredSecret &&
+      !timingSafeStringEqual(String(bootstrapSecret || "").trim(), configuredSecret)
     ) {
       throw new AppError("Invalid bootstrap secret.", 403);
     }
@@ -75,9 +94,17 @@ export const adminAuthService = {
     const cleanName = String(name || "").trim();
     const cleanEmail = String(email || "").toLowerCase().trim();
     const rawPassword = String(password || "");
-    if (!cleanName || !cleanEmail || rawPassword.length < 8) {
+    const hasLetter = /[A-Za-z]/.test(rawPassword);
+    const hasDigit = /\d/.test(rawPassword);
+    if (
+      !cleanName ||
+      !EMAIL_REGEX.test(cleanEmail) ||
+      rawPassword.length < 10 ||
+      !hasLetter ||
+      !hasDigit
+    ) {
       throw new AppError(
-        "Name, valid email, and password (at least 8 characters) are required.",
+        "Name, valid email, and password (10+ characters with letters and numbers) are required.",
         400
       );
     }

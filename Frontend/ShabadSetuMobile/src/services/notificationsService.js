@@ -1,16 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
-import { getApps } from '@react-native-firebase/app';
-import messaging from '@react-native-firebase/messaging';
 import { getMobileBackendBaseUrls } from '../config/sevaConfig';
 
 const DEVICE_ID_STORAGE_KEY = '@shabadsetu_mobile_device_id';
+const DEVICE_TOKEN_STORAGE_KEY = '@shabadsetu_mobile_device_token';
 const NOTIFICATIONS_CACHE_KEY = '@shabadsetu_notifications_cache';
 const NOTIFIED_IDS_KEY = '@shabadsetu_notified_ids';
 const NOTIFICATION_CHANNEL_ID = 'shabadsetu-updates';
 
 let cachedDeviceId = null;
+let cachedDeviceToken = null;
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 10000) {
   const controller = new AbortController();
@@ -72,6 +72,24 @@ export function normalizeNotificationItem(item) {
   };
 }
 
+/**
+ * Retains only the latest daily Hukamnama notification, stripping manual admin
+ * notices and superseded Hukamnama entries.
+ */
+export function filterHukamnamaOnlyItems(rawList) {
+  const normalized = (Array.isArray(rawList) ? rawList : [])
+    .map(normalizeNotificationItem)
+    .filter(item => item && item.type === 'hukamnama');
+
+  normalized.sort((a, b) => {
+    const aTime = new Date(a.hukamnama_date || a.created_at || 0).getTime() || 0;
+    const bTime = new Date(b.hukamnama_date || b.created_at || 0).getTime() || 0;
+    return bTime - aTime;
+  });
+
+  return normalized.slice(0, 1);
+}
+
 export async function getOrCreateDeviceId() {
   if (cachedDeviceId) {
     return cachedDeviceId;
@@ -93,13 +111,39 @@ export async function getOrCreateDeviceId() {
   }
 }
 
-export function isFirebaseReady() {
-  try {
-    const apps = typeof getApps === 'function' ? getApps() : [];
-    return Array.isArray(apps) && apps.length > 0;
-  } catch {
-    return false;
+async function getStoredDeviceToken() {
+  if (cachedDeviceToken) {
+    return cachedDeviceToken;
   }
+  try {
+    const existing = await AsyncStorage.getItem(DEVICE_TOKEN_STORAGE_KEY);
+    if (existing) {
+      cachedDeviceToken = existing;
+      return existing;
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return null;
+}
+
+async function storeDeviceToken(token) {
+  if (!token) return;
+  const cleanToken = String(token).trim();
+  if (!cleanToken) return;
+  cachedDeviceToken = cleanToken;
+  await AsyncStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, cleanToken).catch(
+    () => {},
+  );
+}
+
+async function resetStoredDeviceIdentity() {
+  cachedDeviceId = null;
+  cachedDeviceToken = null;
+  await AsyncStorage.multiRemove([
+    DEVICE_ID_STORAGE_KEY,
+    DEVICE_TOKEN_STORAGE_KEY,
+  ]).catch(() => {});
 }
 
 export async function ensureAndroidNotificationPermission() {
@@ -121,26 +165,9 @@ export async function ensureAndroidNotificationPermission() {
       });
     }
 
-    if (isFirebaseReady()) {
-      const msgInstance = messaging();
-      await msgInstance.requestPermission();
-    }
-
     return true;
   } catch {
     return false;
-  }
-}
-
-export async function obtainFcmTokenSafely() {
-  if (!isFirebaseReady()) {
-    return null;
-  }
-  try {
-    const token = await messaging().getToken();
-    return token || null;
-  } catch {
-    return null;
   }
 }
 
@@ -150,20 +177,93 @@ export async function registerDeviceWithBackend({
   appVersion = '1.0.0',
 } = {}) {
   const deviceId = await getOrCreateDeviceId();
-  const fcmToken = await obtainFcmTokenSafely();
+  const deviceToken = await getStoredDeviceToken();
 
-  return requestMobileBackend('/notifications/register-device', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      deviceId,
-      fcmToken,
-      platform: Platform.OS,
-      appVersion,
-      notificationsEnabled,
-      hukamnamaEnabled,
-    }),
-  });
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (deviceToken) {
+      headers['X-Device-Token'] = deviceToken;
+    }
+    const data = await requestMobileBackend('/notifications/register-device', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        deviceId,
+        fcmToken: null,
+        platform: Platform.OS,
+        appVersion,
+        notificationsEnabled,
+        hukamnamaEnabled,
+      }),
+    });
+    if (data?.deviceToken) {
+      await storeDeviceToken(data.deviceToken);
+    }
+    return data;
+  } catch (err) {
+    if (err?.status === 401) {
+      await resetStoredDeviceIdentity();
+      const freshDeviceId = await getOrCreateDeviceId();
+      const retryData = await requestMobileBackend(
+        '/notifications/register-device',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deviceId: freshDeviceId,
+            fcmToken: null,
+            platform: Platform.OS,
+            appVersion,
+            notificationsEnabled,
+            hukamnamaEnabled,
+          }),
+        },
+      );
+      if (retryData?.deviceToken) {
+        await storeDeviceToken(retryData.deviceToken);
+      }
+      return retryData;
+    }
+    throw err;
+  }
+}
+
+async function requestAuthenticatedDevice(buildPath, options = {}) {
+  let deviceId = await getOrCreateDeviceId();
+  let deviceToken = await getStoredDeviceToken();
+
+  if (!deviceToken) {
+    await registerDeviceWithBackend().catch(() => null);
+    deviceId = await getOrCreateDeviceId();
+    deviceToken = await getStoredDeviceToken();
+  }
+
+  const perform = async (id, token) => {
+    const headers = { ...(options.headers || {}) };
+    if (token) {
+      headers['X-Device-Token'] = token;
+    }
+    return requestMobileBackend(buildPath(id), {
+      ...options,
+      headers,
+      body:
+        typeof options.buildBody === 'function'
+          ? JSON.stringify(options.buildBody(id))
+          : options.body,
+    });
+  };
+
+  try {
+    return await perform(deviceId, deviceToken);
+  } catch (err) {
+    if (err?.status === 401) {
+      await registerDeviceWithBackend();
+      const nextId = await getOrCreateDeviceId();
+      const nextToken = await getStoredDeviceToken();
+      return perform(nextId, nextToken);
+    }
+    throw err;
+  }
 }
 
 export async function displayForegroundPushNotice(remoteMessage) {
@@ -254,12 +354,12 @@ export async function notifyUnseenUnreadItems(items = []) {
 }
 
 export async function fetchMobileNotifications(limit = 50) {
-  const deviceId = await getOrCreateDeviceId();
   try {
-    const data = await requestMobileBackend(
-      `/notifications?deviceId=${encodeURIComponent(
-        deviceId,
-      )}&limit=${encodeURIComponent(limit)}`,
+    const data = await requestAuthenticatedDevice(
+      id =>
+        `/notifications?deviceId=${encodeURIComponent(
+          id,
+        )}&limit=${encodeURIComponent(limit)}`,
     );
 
     const rawList = Array.isArray(data?.notifications)
@@ -268,10 +368,8 @@ export async function fetchMobileNotifications(limit = 50) {
       ? data.items
       : [];
 
-    const items = rawList.map(normalizeNotificationItem).filter(Boolean);
-    const unreadCount = Number(
-      data?.unreadCount ?? items.filter(i => !i.is_read).length,
-    );
+    const items = filterHukamnamaOnlyItems(rawList);
+    const unreadCount = items.filter(i => !i.is_read).length;
 
     await AsyncStorage.setItem(
       NOTIFICATIONS_CACHE_KEY,
@@ -284,13 +382,26 @@ export async function fetchMobileNotifications(limit = 50) {
       () => null,
     );
     if (rawCache) {
-      const parsed = JSON.parse(rawCache);
-      const cachedItems = Array.isArray(parsed?.items)
-        ? parsed.items.map(normalizeNotificationItem).filter(Boolean)
-        : [];
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawCache);
+      } catch {
+        parsed = null;
+      }
+      const cachedItems = filterHukamnamaOnlyItems(parsed?.items);
+      const unreadCount = cachedItems.filter(i => !i.is_read).length;
+      if (
+        Array.isArray(parsed?.items) &&
+        parsed.items.length !== cachedItems.length
+      ) {
+        await AsyncStorage.setItem(
+          NOTIFICATIONS_CACHE_KEY,
+          JSON.stringify({ items: cachedItems, unreadCount, cachedAt: Date.now() }),
+        ).catch(() => {});
+      }
       return {
         items: cachedItems,
-        unreadCount: Number(parsed?.unreadCount ?? 0),
+        unreadCount,
         fromCache: true,
         error: err.message,
       };
@@ -300,23 +411,21 @@ export async function fetchMobileNotifications(limit = 50) {
 }
 
 export async function markNotificationRead(notificationId) {
-  const deviceId = await getOrCreateDeviceId();
-  return requestMobileBackend(
-    `/notifications/${encodeURIComponent(notificationId)}/read`,
+  return requestAuthenticatedDevice(
+    () => `/notifications/${encodeURIComponent(notificationId)}/read`,
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId }),
+      buildBody: id => ({ deviceId: id }),
     },
   );
 }
 
 export async function markAllNotificationsRead() {
-  const deviceId = await getOrCreateDeviceId();
-  return requestMobileBackend('/notifications/read-all', {
+  return requestAuthenticatedDevice(() => '/notifications/read-all', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ deviceId }),
+    buildBody: id => ({ deviceId: id }),
   });
 }
 
@@ -348,7 +457,6 @@ export async function submitUserFeedback({
 
 export default {
   getOrCreateDeviceId,
-  isFirebaseReady,
   ensureAndroidNotificationPermission,
   registerDeviceWithBackend,
   displayForegroundPushNotice,
