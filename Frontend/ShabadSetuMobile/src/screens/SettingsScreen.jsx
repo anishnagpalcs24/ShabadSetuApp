@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 
 import {
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -773,6 +774,26 @@ export const SettingsScreen = ({ navigation }) => {
             colors={colors}
             isDark={isDark}
             onPress={() => navigation.navigate('Seva')}
+          />
+          <SettingRow
+            icon={IconInfo}
+            title="Privacy Policy"
+            value="shabadsetu.vercel.app/privacy"
+            colors={colors}
+            isDark={isDark}
+            onPress={() => {
+              Linking.openURL('https://shabadsetu.vercel.app/privacy').catch(() => {});
+            }}
+          />
+          <SettingRow
+            icon={IconBookOpen}
+            title="Terms & Refund Policy"
+            value="shabadsetu.vercel.app/terms"
+            colors={colors}
+            isDark={isDark}
+            onPress={() => {
+              Linking.openURL('https://shabadsetu.vercel.app/terms').catch(() => {});
+            }}
             last
           />
         </SettingsSection>

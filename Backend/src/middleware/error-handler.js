@@ -18,8 +18,8 @@ export const errorHandler = (err, req, res, next) => {
     logger.debug(`[${req.method}] ${req.originalUrl} - ${err.message}`);
   }
 
-  // In production, ensure 500 messages do not reveal sensitive internal information
-  if (env.NODE_ENV === "production" && statusCode >= 500) {
+  // In production / serverless deployments, never expose internal 500 error details
+  if ((env.NODE_ENV === "production" || process.env.VERCEL) && statusCode >= 500) {
     message = "An internal server error occurred. Please try again later.";
     errors = [];
   }

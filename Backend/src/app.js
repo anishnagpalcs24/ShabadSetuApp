@@ -3,6 +3,7 @@ import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import env from "./config/env.js";
+import { checkDbHealth } from "./config/db.js";
 import routes from "./routes/index.js";
 import errorHandler from "./middleware/error-handler.js";
 import { apiLimiter } from "./middleware/rate-limiter.js";
@@ -45,26 +46,29 @@ const isAllowedOrigin = (origin) => {
   if (allowedOrigins.includes(normalized) || allowedOrigins.includes("*")) {
     return true;
   }
-  // Support all Vercel deployments (production, preview branches, PR deploys)
   try {
     const url = new URL(normalized);
+    if (url.hostname.endsWith(".vercel.app")) {
+      return true;
+    }
     if (
-      url.hostname.endsWith(".vercel.app") ||
-      url.hostname === "localhost" ||
-      url.hostname === "127.0.0.1"
+      env.NODE_ENV !== "production" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
     ) {
       return true;
     }
   } catch {
     // Malformed origin
   }
-  return true; // Safe fallback for Gurbani public access
+  return false;
 };
 
 const corsOptions = {
   origin: (origin, callback) => {
-    // Always reflect allowed origin safely to prevent browser Network Errors
-    callback(null, true);
+    if (isAllowedOrigin(origin)) {
+      return callback(null, true);
+    }
+    return callback(new AppError("Origin not allowed by CORS policy", 403));
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -127,7 +131,13 @@ app.use((req, res, next) => {
 });
 
 // Root & Health check endpoints
-app.get("/health", (req, res) => res.json({ status: "healthy", database: "connected" }));
+app.get("/health", async (req, res) => {
+  const isDbHealthy = await checkDbHealth();
+  return res.status(isDbHealthy ? 200 : 503).json({
+    status: isDbHealthy ? "healthy" : "degraded",
+    database: isDbHealthy ? "connected" : "disconnected",
+  });
+});
 app.get("/api", (req, res) => res.json({ status: "healthy", message: "ShabadSetu Backend API v1" }));
 app.get("/", (req, res) => res.json({ status: "healthy", message: "ShabadSetu Backend API v1" }));
 

@@ -29,6 +29,10 @@ import {
   getReadingHistory,
 } from '../services/libraryStorage';
 import {
+  getSehajPaathStats,
+  loadSehajPaathState,
+} from '../services/sehajPaathStorage';
+import {
   IconArrowRight,
   IconBell,
   IconBookOpen,
@@ -96,13 +100,19 @@ export const HomeScreen = ({ navigation }) => {
   const [dashboardError, setDashboardError] = useState('');
   const [quickSearch, setQuickSearch] = useState('');
   const [hukamnamaPreview, setHukamnamaPreview] = useState(null);
+  const [sehajStats, setSehajStats] = useState(null);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
 
-      Promise.all([getReadingHistory(), getBookmarks(), getNotes()])
-        .then(([history, bookmarks, notes]) => {
+      Promise.all([
+        getReadingHistory(),
+        getBookmarks(),
+        getNotes(),
+        loadSehajPaathState(),
+      ])
+        .then(([history, bookmarks, notes, paathState]) => {
           if (!active) return;
 
           setLastReading(Array.isArray(history) ? history[0] || null : null);
@@ -110,6 +120,7 @@ export const HomeScreen = ({ navigation }) => {
             bookmarks: Array.isArray(bookmarks) ? bookmarks.length : 0,
             notes: Array.isArray(notes) ? notes.length : 0,
           });
+          setSehajStats(getSehajPaathStats(paathState));
           setDashboardError('');
         })
         .catch(() => {
@@ -256,7 +267,10 @@ navigation.navigate('Nitnem', {
       id: 'progress',
       icon: IconCalendar,
       title: 'My Progress',
-      subtitle: 'Sehaj Paath & practice history',
+      subtitle:
+        sehajStats && sehajStats.completedCount > 0
+          ? `${sehajStats.completedCount.toLocaleString()} / 1,430 Angs · ${sehajStats.percentage}%`
+          : 'Start or track 1,430 Angs',
       onPress: () =>
         showInterstitialAd(() => navigation.navigate('Progress')),
     },

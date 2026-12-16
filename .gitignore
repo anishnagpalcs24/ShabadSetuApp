@@ -20,3 +20,6 @@ node_modules/
 **/android/app/build/
 **/ios/Pods/
 
+# Separate independent Website repository (isolated from ShabadSetuApp.git)
+ShabadSetu-Website/
+

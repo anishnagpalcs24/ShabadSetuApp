@@ -15,11 +15,16 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useReader } from '../context/ReaderContext';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { getOfflineAngVerses } from '../services/scriptureDb';
 import { recordReadingHistory } from '../services/libraryStorage';
+import {
+  loadSehajPaathState,
+  toggleAngCompleted,
+} from '../services/sehajPaathStorage';
 import { GRANTH_SOURCES } from '../utils/sources';
 import { VerseRow } from '../components/VerseRow';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
@@ -72,6 +77,7 @@ export const ReaderScreen = ({ navigation, route }) => {
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [selectedLibraryVerse, setSelectedLibraryVerse] = useState(null);
+  const [sehajCompleted, setSehajCompleted] = useState(false);
   const [activeHighlight, setActiveHighlight] = useState(
     paramHighlight || paramLineNo || null,
   );
@@ -100,6 +106,33 @@ export const ReaderScreen = ({ navigation, route }) => {
   useEffect(() => {
     setPageInput(String(page));
   }, [page]);
+
+  const refreshSehajStatus = useCallback(async () => {
+    if (source !== 'G') {
+      setSehajCompleted(false);
+      return;
+    }
+    const state = await loadSehajPaathState();
+    setSehajCompleted(state.completedAngs.includes(page));
+  }, [page, source]);
+
+  useEffect(() => {
+    refreshSehajStatus();
+  }, [refreshSehajStatus]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshSehajStatus();
+    }, [refreshSehajStatus]),
+  );
+
+  const handleToggleSehajAng = useCallback(async () => {
+    if (source !== 'G') return;
+    const nextDone = !sehajCompleted;
+    setSehajCompleted(nextDone);
+    const updated = await toggleAngCompleted(page, nextDone);
+    setSehajCompleted(updated.completedAngs.includes(page));
+  }, [page, sehajCompleted, source]);
 
   const loadAng = useCallback(async () => {
     setLoading(true);
@@ -221,52 +254,85 @@ export const ReaderScreen = ({ navigation, route }) => {
   );
 
   const renderFooter = () => (
-    <View style={[styles.footerNav, { borderTopColor: colors.border }]}>
-      <Pressable
-        disabled={page <= 1}
-        onPress={() => {
-          setActiveHighlight(null);
-          prevPage();
-        }}
-        style={[
-          styles.pageBtn,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-            opacity: page <= 1 ? 0.45 : 1,
-          },
-        ]}
-      >
-        <IconArrowLeft size={15} color={colors.primary} />
-        <Text style={[styles.pageBtnText, { color: colors.primary }]}>
-          Prev ({page > 1 ? page - 1 : 1})
-        </Text>
-      </Pressable>
+    <View style={styles.footerWrap}>
+      {source === 'G' ? (
+        <Pressable
+          onPress={handleToggleSehajAng}
+          style={[
+            styles.sehajMarkBtn,
+            {
+              backgroundColor: sehajCompleted
+                ? colors.accentSoft
+                : colors.surface,
+              borderColor: sehajCompleted
+                ? colors.accent
+                : colors.border,
+            },
+          ]}
+        >
+          <IconCheck
+            size={15}
+            color={sehajCompleted ? colors.accent : colors.muted}
+          />
+          <Text
+            style={[
+              styles.sehajMarkText,
+              { color: sehajCompleted ? colors.accent : colors.text },
+            ]}
+          >
+            {sehajCompleted
+              ? `Ang ${page} Completed in Sehaj Paath`
+              : `Mark Ang ${page} Complete in Sehaj Paath`}
+          </Text>
+        </Pressable>
+      ) : null}
+      <View style={[styles.footerNav, { borderTopColor: colors.border }]}>
+        <Pressable
+          disabled={page <= 1}
+          onPress={() => {
+            setActiveHighlight(null);
+            prevPage();
+          }}
+          style={[
+            styles.pageBtn,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              opacity: page <= 1 ? 0.45 : 1,
+            },
+          ]}
+        >
+          <IconArrowLeft size={15} color={colors.primary} />
+          <Text style={[styles.pageBtnText, { color: colors.primary }]}>
+            Prev ({page > 1 ? page - 1 : 1})
+          </Text>
+        </Pressable>
 
-      <Text style={[styles.footerMeta, { color: colors.muted }]}>
-        Ang {page} of {maxPage}
-      </Text>
-
-      <Pressable
-        disabled={page >= maxPage}
-        onPress={() => {
-          setActiveHighlight(null);
-          nextPage();
-        }}
-        style={[
-          styles.pageBtn,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-            opacity: page >= maxPage ? 0.45 : 1,
-          },
-        ]}
-      >
-        <Text style={[styles.pageBtnText, { color: colors.primary }]}>
-          Next ({page < maxPage ? page + 1 : maxPage})
+        <Text style={[styles.footerMeta, { color: colors.muted }]}>
+          Ang {page} of {maxPage}
         </Text>
-        <IconArrowRight size={15} color={colors.primary} />
-      </Pressable>
+
+        <Pressable
+          disabled={page >= maxPage}
+          onPress={() => {
+            setActiveHighlight(null);
+            nextPage();
+          }}
+          style={[
+            styles.pageBtn,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              opacity: page >= maxPage ? 0.45 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.pageBtnText, { color: colors.primary }]}>
+            Next ({page < maxPage ? page + 1 : maxPage})
+          </Text>
+          <IconArrowRight size={15} color={colors.primary} />
+        </Pressable>
+      </View>
     </View>
   );
 
@@ -769,8 +835,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
-  footerNav: {
+  footerWrap: {
     marginTop: SPACING.xl,
+    gap: SPACING.sm,
+  },
+  sehajMarkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.xs,
+    borderWidth: 1,
+    borderRadius: RADII.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+  },
+  sehajMarkText: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 13,
+  },
+  footerNav: {
     paddingTop: SPACING.base,
     borderTopWidth: 1,
     flexDirection: 'row',
