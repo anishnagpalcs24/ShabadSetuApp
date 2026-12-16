@@ -5,6 +5,7 @@ import preferencesRepository from "../repositories/preferences.repository.js";
 import otpService from "./otp.service.js";
 import emailService from "./email.service.js";
 import tokenService from "./token.service.js";
+import analyticsService from "./analytics.service.js";
 import db, { withTransaction } from "../config/db.js";
 import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
@@ -122,6 +123,14 @@ export class AuthService {
         refreshToken
       };
     });
+
+    analyticsService
+      .trackActivity({
+        userId: result.user.id,
+        eventType: "registration",
+        featureName: "Auth",
+      })
+      .catch(() => {});
 
     return result;
   }

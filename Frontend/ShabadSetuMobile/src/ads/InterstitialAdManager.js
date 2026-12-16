@@ -5,6 +5,7 @@ import {
 import { AD_UNIT_IDS } from './adConfig';
 
 const RETRY_DELAYS_MS = [5000, 15000, 30000];
+const INTERSTITIAL_COOLDOWN_MS = 120 * 1000;
 
 let interstitial = null;
 let isLoaded = false;
@@ -13,6 +14,13 @@ let isShowing = false;
 let pendingAction = null;
 let retryAttempt = 0;
 let retryTimer = null;
+let lastShownAt = 0;
+
+const logDevWarning = (...args) => {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.warn(...args);
+  }
+};
 
 const clearRetryTimer = () => {
   if (retryTimer) {
@@ -47,7 +55,7 @@ const ensureInterstitialInstance = () => {
   });
 
   instance.addAdEventListener(AdEventType.ERROR, error => {
-    console.warn('Interstitial Ad error:', error?.code, error?.message);
+    logDevWarning('Interstitial Ad error:', error?.code, error?.message);
 
     isLoaded = false;
     isLoading = false;
@@ -71,6 +79,7 @@ const ensureInterstitialInstance = () => {
     retryAttempt = 0;
     isLoaded = false;
     isShowing = false;
+    lastShownAt = Date.now();
     flushPendingAction();
     loadInterstitialAd();
   });
@@ -103,6 +112,13 @@ export const showInterstitialAd = action => {
   // Avoid overlapping ad requests.
   if (isShowing || pendingAction) return;
 
+  // Enforce minimum cooldown between interstitials to protect UX and comply with AdMob policies.
+  if (lastShownAt > 0 && Date.now() - lastShownAt < INTERSTITIAL_COOLDOWN_MS) {
+    action();
+    loadInterstitialAd();
+    return;
+  }
+
   // If no ad is ready, continue immediately and preload for next time.
   if (!isLoaded) {
     action();
@@ -113,9 +129,10 @@ export const showInterstitialAd = action => {
   pendingAction = action;
   isLoaded = false;
   isShowing = true;
+  lastShownAt = Date.now();
 
   Promise.resolve(ad.show()).catch(error => {
-    console.warn('Interstitial Ad presentation error:', error);
+    logDevWarning('Interstitial Ad presentation error:', error);
 
     isShowing = false;
     isLoaded = false;

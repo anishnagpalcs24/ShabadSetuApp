@@ -165,32 +165,36 @@ export const listAdminNotifications = async (req, res, next) => {
 
 export const createAdminNotification = async (req, res, next) => {
   try {
-    const notification = await notificationService.createAndDispatch({
+    const outcome = await notificationService.createAndDispatch({
       title: req.body?.title,
       body: req.body?.body,
       imageUrl: req.body?.imageUrl,
-      notificationType: req.body?.notificationType || "announcement",
+      notificationType: req.body?.notificationType || req.body?.type || "announcement",
       targetAudience: req.body?.targetAudience || "all",
       targetFilter: req.body?.targetFilter || {},
       actionRoute: req.body?.actionRoute || "Notifications",
       actionParams: req.body?.actionParams || {},
       scheduledFor: req.body?.scheduledFor || null,
+      expiresAt: req.body?.expiresAt ?? null,
       isTest: Boolean(req.body?.isTest),
       testFcmToken: req.body?.testFcmToken || null,
       createdBy: req.admin.id,
-      ipAddress: req.ip,
-      admin: req.admin,
     });
 
+    const notification = outcome?.notification || null;
     return sendSuccess(res, {
       statusCode: 201,
       message:
-        notification.status === "scheduled"
+        notification?.status === "scheduled"
           ? "Notification scheduled"
-          : notification.is_test
+          : req.body?.isTest
           ? "Test notification dispatched"
           : "Notification sent",
-      data: { notification },
+      data: {
+        notification,
+        fcm: outcome?.fcm || null,
+        inAppDelivered: outcome?.inAppDelivered || 0,
+      },
     });
   } catch (error) {
     next(error);

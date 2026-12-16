@@ -758,11 +758,11 @@ export const SettingsScreen = ({ navigation }) => {
         </SettingsSection>
 
         {/* ============================================ */}
-        {/* ABOUT AND SUPPORT */}
+        {/* SUPPORT */}
         {/* ============================================ */}
 
         <SettingsSection
-          title="About"
+          title="Support"
           colors={colors}
           isDark={isDark}
         >
@@ -773,15 +773,6 @@ export const SettingsScreen = ({ navigation }) => {
             colors={colors}
             isDark={isDark}
             onPress={() => navigation.navigate('Seva')}
-          />
-
-          <SettingRow
-            icon={IconInfo}
-            title="About ShabadSetu"
-            value=""
-            colors={colors}
-            isDark={isDark}
-            onPress={() => navigation.navigate('About')}
             last
           />
         </SettingsSection>

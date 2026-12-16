@@ -45,6 +45,8 @@ export function NotificationsPage() {
   const [targetEmail, setTargetEmail] = useState("");
   const [actionRoute, setActionRoute] = useState("Notifications");
   const [scheduledFor, setScheduledFor] = useState("");
+  const [retentionPreset, setRetentionPreset] = useState("7d");
+  const [customExpiresAt, setCustomExpiresAt] = useState("");
   const [testToken, setTestToken] = useState(admin?.test_fcm_token || "");
 
   // Scheduler config state
@@ -81,6 +83,71 @@ export function NotificationsPage() {
     }
   }, [hukamnamaConfig]);
 
+  const RETENTION_HOURS = {
+    "24h": 24,
+    "3d": 72,
+    "7d": 168,
+    "30d": 720,
+  };
+
+  const resolveExpiresAt = (isTest = false) => {
+    if (retentionPreset === "never") return null;
+    if (retentionPreset === "custom") {
+      return customExpiresAt ? new Date(customExpiresAt).toISOString() : null;
+    }
+    const hours = RETENTION_HOURS[retentionPreset] ?? 168;
+    const baseMs =
+      !isTest && scheduledFor && !Number.isNaN(new Date(scheduledFor).getTime())
+        ? new Date(scheduledFor).getTime()
+        : Date.now();
+    return new Date(baseMs + hours * 60 * 60 * 1000).toISOString();
+  };
+
+  const getRetentionLabel = () => {
+    switch (retentionPreset) {
+      case "24h":
+        return "24 hours";
+      case "3d":
+        return "3 days";
+      case "7d":
+        return "7 days";
+      case "30d":
+        return "30 days";
+      case "never":
+        return "Permanent (never auto-clears)";
+      case "custom":
+        return customExpiresAt
+          ? `Until ${formatDateTime(customExpiresAt)}`
+          : "Select custom expiry date & time";
+      default:
+        return "7 days";
+    }
+  };
+
+  const validateRetention = (isTest = false) => {
+    if (retentionPreset !== "custom") return true;
+    if (!customExpiresAt) {
+      setNotice({
+        type: "error",
+        text: "Please select a custom expiry date & time, or choose a preset.",
+      });
+      return false;
+    }
+    const expMs = new Date(customExpiresAt).getTime();
+    const baseMs =
+      !isTest && scheduledFor && !Number.isNaN(new Date(scheduledFor).getTime())
+        ? new Date(scheduledFor).getTime()
+        : Date.now();
+    if (Number.isNaN(expMs) || expMs <= baseMs) {
+      setNotice({
+        type: "error",
+        text: "Custom expiry time must be after the notification send time.",
+      });
+      return false;
+    }
+    return true;
+  };
+
   const buildPayload = (isTest = false) => ({
     title: title.trim(),
     body: body.trim(),
@@ -94,11 +161,13 @@ export function NotificationsPage() {
     actionRoute,
     scheduledFor:
       !isTest && scheduledFor ? new Date(scheduledFor).toISOString() : null,
+    expiresAt: resolveExpiresAt(isTest),
     isTest,
     testFcmToken: isTest ? testToken.trim() || null : null,
   });
 
   const handleDispatch = async (isTest = false) => {
+    if (isTest && !validateRetention(true)) return;
     setBusy(true);
     setNotice({ type: "", text: "" });
     try {
@@ -121,6 +190,8 @@ export function NotificationsPage() {
         setBody("");
         setImageUrl("");
         setScheduledFor("");
+        setRetentionPreset("7d");
+        setCustomExpiresAt("");
       }
       reload();
     } catch (err) {
@@ -138,6 +209,9 @@ export function NotificationsPage() {
         type: "error",
         text: "Notification title and message body are required.",
       });
+      return;
+    }
+    if (!validateRetention(false)) {
       return;
     }
     if (scheduledFor || targetAudience !== "all") {
@@ -270,8 +344,9 @@ export function NotificationsPage() {
         >
           Verifies Sri Harmandir Sahib&apos;s live Hukamnama against the exact{" "}
           <strong>Asia/Kolkata</strong> date before creating an in-app record and
-          pushing via FCM. Yesterday&apos;s Hukamnama is strictly ignored, and
-          same-day duplicates are blocked automatically.
+          pushing via FCM. Yesterday&apos;s Hukamnama stays visible until the next
+          day&apos;s Hukamnama notification arrives, and same-day duplicates are
+          blocked automatically.
         </p>
 
         <div className="grid-2">
@@ -501,17 +576,63 @@ export function NotificationsPage() {
               </div>
             ) : null}
 
-            <div className="field">
-              <label htmlFor="notif-image">Optional Image URL</label>
-              <input
-                id="notif-image"
-                className="input"
-                type="url"
-                placeholder="https://..."
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-              />
+            <div className="grid-2" style={{ gap: 10 }}>
+              <div className="field">
+                <label htmlFor="notif-retention">Keep Visible For (Auto-Clear)</label>
+                <select
+                  id="notif-retention"
+                  className="select"
+                  value={retentionPreset}
+                  onChange={(e) => setRetentionPreset(e.target.value)}
+                >
+                  <option value="24h">24 Hours</option>
+                  <option value="3d">3 Days</option>
+                  <option value="7d">7 Days (Recommended)</option>
+                  <option value="30d">30 Days</option>
+                  <option value="never">Keep Permanently (Never Auto-Clear)</option>
+                  <option value="custom">Custom Expiry Date &amp; Time</option>
+                </select>
+              </div>
+              {retentionPreset === "custom" ? (
+                <div className="field">
+                  <label htmlFor="notif-expires-at">Expires At</label>
+                  <input
+                    id="notif-expires-at"
+                    className="input"
+                    type="datetime-local"
+                    required
+                    value={customExpiresAt}
+                    onChange={(e) => setCustomExpiresAt(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="field">
+                  <label htmlFor="notif-image">Optional Image URL</label>
+                  <input
+                    id="notif-image"
+                    className="input"
+                    type="url"
+                    placeholder="https://..."
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
+
+            {retentionPreset === "custom" ? (
+              <div className="field">
+                <label htmlFor="notif-image">Optional Image URL</label>
+                <input
+                  id="notif-image"
+                  className="input"
+                  type="url"
+                  placeholder="https://..."
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                />
+              </div>
+            ) : null}
 
             <div className="row" style={{ justifyContent: "space-between", paddingTop: 4 }}>
               <button
@@ -585,7 +706,7 @@ export function NotificationsPage() {
                 />
               ) : null}
               <div style={{ marginTop: 8, fontSize: 11, color: "var(--gold)" }}>
-                Tap destination: {actionRoute}
+                Tap destination: {actionRoute} · Visibility: {getRetentionLabel()}
               </div>
             </div>
           </div>
@@ -644,11 +765,11 @@ export function NotificationsPage() {
               ),
             },
             {
-              key: "notification_type",
+              key: "type",
               header: "Type",
               render: (r) => (
                 <span style={{ fontSize: 12, textTransform: "capitalize" }}>
-                  {r.notification_type}
+                  {r.type || r.notification_type || "announcement"}
                 </span>
               ),
             },
@@ -683,6 +804,33 @@ export function NotificationsPage() {
               header: "Time (IST)",
               render: (r) =>
                 formatDateTime(r.sent_at || r.scheduled_for || r.created_at),
+            },
+            {
+              key: "expires_at",
+              header: "Visibility / Expires",
+              render: (r) => {
+                if (!r.expires_at) {
+                  return (
+                    <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                      {r.type === "hukamnama"
+                        ? "Until next Hukamnama"
+                        : "Permanent"}
+                    </span>
+                  );
+                }
+                const expired = new Date(r.expires_at).getTime() <= Date.now();
+                return (
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: expired ? "var(--text-muted)" : "var(--text-secondary)",
+                    }}
+                  >
+                    {formatDateTime(r.expires_at)}
+                    {expired ? " (Expired)" : ""}
+                  </span>
+                );
+              },
             },
             {
               key: "actions",

@@ -11,7 +11,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { useReader } from '../context/ReaderContext';
 import { fetchTodayHukamnama } from '../services/hukamnamaApi';
-import { formatGurmukhiLine } from '../utils/gurbani';
+import {
+  formatGurmukhiLine,
+  getStandaloneTransliterationDisplay,
+} from '../utils/gurbani';
 import { getOnlineErrorMessage } from '../utils/onlineError';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
 import { VerseLibrarySheet } from '../components/VerseLibrarySheet';
@@ -61,6 +64,23 @@ export const HukamnamaScreen = ({ navigation, route }) => {
   const [showPunjabi, setShowPunjabi] = useState(true);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [selectedLibraryVerse, setSelectedLibraryVerse] = useState(null);
+
+  const {
+    englishColor,
+    englishFontSize,
+    hindiColor,
+    hindiFontSize,
+    englishAlone,
+    hindiAlone,
+  } = getStandaloneTransliterationDisplay({
+    showGurbani,
+    punjlish,
+    hindiTransliteration,
+    gurbaniFontSize,
+    punjlishFontSize,
+    hindiTransliterationFontSize,
+    colors,
+  });
 
   const loadHukamnama = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -417,9 +437,11 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                     style={[
                       styles.translitText,
                       {
-                        color: colors.textSecondary,
-                        fontSize: punjlishFontSize,
-                        lineHeight: Math.round(punjlishFontSize * 1.5),
+                        color: englishColor,
+                        fontSize: englishFontSize,
+                        lineHeight: Math.round(
+                          englishFontSize * (englishAlone ? 1.55 : 1.5),
+                        ),
                       },
                     ]}
                   >
@@ -433,10 +455,10 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                       style={[
                         styles.hindiText,
                         {
-                          color: colors.textSecondary,
-                          fontSize: hindiTransliterationFontSize,
+                          color: hindiColor,
+                          fontSize: hindiFontSize,
                           lineHeight: Math.round(
-                            hindiTransliterationFontSize * 1.55,
+                            hindiFontSize * (hindiAlone ? 1.65 : 1.55),
                           ),
                         },
                       ]}

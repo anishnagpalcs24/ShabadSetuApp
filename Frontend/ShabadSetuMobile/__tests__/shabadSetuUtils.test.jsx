@@ -30,7 +30,6 @@ import AudioPlayerContext, {
   AudioPlayerProvider,
 } from '../src/context/AudioPlayerContext';
 import { AudioLibraryScreen } from '../src/screens/AudioLibraryScreen';
-import { AboutScreen } from '../src/screens/AboutScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ReaderSettingsSheet } from '../src/components/ReaderSettingsSheet';
 import { ReaderProvider } from '../src/context/ReaderContext';
@@ -415,24 +414,6 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
     await expect(getBaniReadingPosition(4)).resolves.toEqual({
       verseId: 'verse-7',
       ashtpadiNum: 1,
-    });
-  });
-
-  test('AboutScreen mounts without errors', async () => {
-    let aboutTree;
-    const mockNav = { navigate: jest.fn(), goBack: jest.fn() };
-    await ReactTestRenderer.act(async () => {
-      aboutTree = ReactTestRenderer.create(
-        <UserPreferencesProvider>
-          <AboutScreen navigation={mockNav} />
-        </UserPreferencesProvider>,
-      );
-    });
-    const aboutJson = JSON.stringify(aboutTree.toJSON());
-    expect(aboutJson).toContain('ShabadSetu');
-    expect(aboutJson).not.toContain('Report a Bug');
-    await ReactTestRenderer.act(async () => {
-      aboutTree.unmount();
     });
   });
 

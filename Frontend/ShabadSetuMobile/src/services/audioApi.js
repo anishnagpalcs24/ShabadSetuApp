@@ -1,6 +1,7 @@
+import { SEVA_BACKEND_BASE_URL } from '../config/sevaConfig';
 import { getOnlineErrorMessage } from '../utils/onlineError';
 
-const API_BASE_URL = 'https://shabadsetu-backend.vercel.app/api/v1';
+const API_BASE_URL = SEVA_BACKEND_BASE_URL;
 
 const fetchWithTimeout = async (url, timeoutMs = 8000) => {
   const controller = new AbortController();

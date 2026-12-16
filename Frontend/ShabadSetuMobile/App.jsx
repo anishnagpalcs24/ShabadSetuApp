@@ -20,9 +20,22 @@ import {
 } from '@react-navigation/native';
 
 import mobileAds, {
+  AdsConsent,
   AppOpenAd,
   AdEventType,
 } from 'react-native-google-mobile-ads';
+
+const devLog = (...args) => {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.log(...args);
+  }
+};
+
+const devWarn = (...args) => {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.warn(...args);
+  }
+};
 
 import { AD_UNIT_IDS, markAdsInitialized } from './src/ads/adConfig';
 import {
@@ -37,6 +50,10 @@ import {
 import { ReaderProvider } from './src/context/ReaderContext';
 import { AudioPlayerProvider } from './src/context/AudioPlayerContext';
 import { NotificationProvider } from './src/context/NotificationContext';
+import {
+  attachAppLifecycleAnalytics,
+  trackRouteVisit,
+} from './src/services/analyticsService';
 import { AppNavigator } from './src/navigation/AppNavigator';
 
 import { FONTS, RADII, SPACING } from './src/theme/tokens';
@@ -214,7 +231,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
       appOpenAdLastShownAtRef.current = Date.now();
 
       appOpenAd.show().catch(error => {
-        console.warn('App Open Ad show failed:', error);
+        devWarn('App Open Ad show failed:', error);
 
         appOpenAdShowingRef.current = false;
         appOpenAdLoadedRef.current = false;
@@ -233,7 +250,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
         appOpenAdLoadedRef.current = true;
         appOpenAdLoadedAtRef.current = Date.now();
 
-        console.log('App Open Ad loaded successfully');
+        devLog('App Open Ad loaded successfully');
 
         if (pendingShowRef.current) {
           showAppOpenAd();
@@ -246,7 +263,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
       AdEventType.OPENED,
       () => {
         appOpenAdShowingRef.current = true;
-        console.log('App Open Ad opened');
+        devLog('App Open Ad opened');
       },
     );
 
@@ -254,7 +271,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
     const unsubscribeClosed = appOpenAd.addAdEventListener(
       AdEventType.CLOSED,
       () => {
-        console.log('App Open Ad closed');
+        devLog('App Open Ad closed');
 
         appOpenAdShowingRef.current = false;
         appOpenAdLoadedRef.current = false;
@@ -268,7 +285,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
     const unsubscribeError = appOpenAd.addAdEventListener(
       AdEventType.ERROR,
       error => {
-        console.warn('App Open Ad error:', error?.code, error?.message);
+        devWarn('App Open Ad error:', error?.code, error?.message);
 
         appOpenAdShowingRef.current = false;
         appOpenAdLoadedRef.current = false;
@@ -366,7 +383,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
     appOpenAdLastShownAtRef.current = Date.now();
 
     ad.show().catch(error => {
-      console.warn('App Open Ad show failed:', error);
+      devWarn('App Open Ad show failed:', error);
 
       appOpenAdShowingRef.current = false;
       appOpenAdLoadedRef.current = false;
@@ -413,12 +430,14 @@ const ShabadSetuShell = ({ adsInitialized }) => {
         ref={navigationRef}
         theme={navTheme}
         onReady={() => {
-          setActiveRouteName(
-            getActiveRouteName(navigationRef.getRootState()),
-          );
+          const initialRoute = getActiveRouteName(navigationRef.getRootState());
+          setActiveRouteName(initialRoute);
+          trackRouteVisit(initialRoute);
         }}
         onStateChange={state => {
-          setActiveRouteName(getActiveRouteName(state));
+          const nextRoute = getActiveRouteName(state);
+          setActiveRouteName(nextRoute);
+          trackRouteVisit(nextRoute);
         }}
       >
         <AppNavigator />
@@ -553,29 +572,38 @@ const App = () => {
 
   useEffect(() => {
     let mounted = true;
+    const detachLifecycle = attachAppLifecycleAnalytics();
 
-    mobileAds()
-      .initialize()
-      .then(() => {
-        console.log('AdMob SDK initialized successfully');
+    const initAds = async () => {
+      try {
+        if (typeof AdsConsent?.gatherConsent === 'function') {
+          await AdsConsent.gatherConsent().catch(consentErr => {
+            devWarn('AdMob consent gathering skipped/failed:', consentErr);
+          });
+        }
+        await mobileAds().initialize();
+        devLog('AdMob SDK initialized successfully');
 
         markAdsInitialized();
 
         // Preload Interstitial Ads.
         initializeInterstitialAds();
 
-        console.log('Interstitial Ads initialization started');
+        devLog('Interstitial Ads initialization started');
 
         if (mounted) {
           setAdsInitialized(true);
         }
-      })
-      .catch(error => {
-        console.warn('AdMob initialization failed:', error);
-      });
+      } catch (error) {
+        devWarn('AdMob initialization failed:', error);
+      }
+    };
+
+    initAds();
 
     return () => {
       mounted = false;
+      detachLifecycle?.();
     };
   }, []);
 

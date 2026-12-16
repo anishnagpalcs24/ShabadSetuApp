@@ -141,9 +141,41 @@ describe('SevaScreen UI and Razorpay flow', () => {
 
     const statusBanner = root.findByProps({ testID: 'seva-status-banner' });
     expect(collectAllText(statusBanner)).toContain('pay_xyz789');
+    expect(collectAllText(statusBanner)).toContain('Receipt');
+
+    const receiptModal = root.findByProps({ testID: 'seva-result-modal' });
+    const modalText = collectAllText(receiptModal);
+    expect(modalText).toContain('Seva Contribution Received');
+    expect(modalText).toContain('pay_xyz789');
+    expect(modalText).toContain('Verified');
 
     createSpy.mockRestore();
     verifySpy.mockRestore();
+  });
+
+  test('displays professional failure modal with Try Again action when payment verification fails', async () => {
+    const createSpy = jest.spyOn(sevaApi, 'createOrder').mockResolvedValueOnce({
+      orderId: 'order_fail1',
+      amount: 10000,
+      currency: 'INR',
+      keyId: 'rzp_test_public123',
+    });
+    RazorpayCheckout.open.mockRejectedValueOnce(new Error('Bank timeout'));
+
+    const { tree } = await renderSevaScreen();
+    const root = tree.root;
+    const donateBtn = root.findByProps({ testID: 'seva-donate-button' });
+
+    await act(async () => {
+      await donateBtn.props.onPress();
+    });
+
+    const resultModal = root.findByProps({ testID: 'seva-result-modal' });
+    const modalText = collectAllText(resultModal);
+    expect(modalText).toContain('Payment Not Completed');
+    expect(modalText).toContain('Try Again');
+
+    createSpy.mockRestore();
   });
 
   test('triggers Share sheet for Spread the word and closes on header close tap', async () => {

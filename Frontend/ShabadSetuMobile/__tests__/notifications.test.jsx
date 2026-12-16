@@ -10,6 +10,9 @@ const collectText = node => {
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node);
   }
+  if (node.type === 'Text' && Array.isArray(node.children)) {
+    return node.children.map(collectText).join('');
+  }
   if (Array.isArray(node.children)) {
     return node.children.map(collectText).join(' ');
   }
@@ -27,15 +30,15 @@ describe('Mobile Notifications and Feedback integration', () => {
             success: true,
             data: {
               unreadCount: 1,
-              items: [
+              notifications: [
                 {
                   id: 'notif-1',
                   title: "Today's Hukamnama is here 🙏",
-                  body: 'Begin your day with the blessings of Gurbani.',
-                  notification_type: 'hukamnama',
+                  message: 'Begin your day with the blessings of Gurbani.',
+                  type: 'hukamnama',
                   action_route: 'Hukamnama',
                   is_read: false,
-                  sent_at: '2026-12-15T06:00:00.000Z',
+                  created_at: '2026-12-15T06:00:00.000Z',
                 },
               ],
             },
@@ -63,9 +66,14 @@ describe('Mobile Notifications and Feedback integration', () => {
     });
 
     const renderedText = collectText(tree.toJSON());
-    expect(renderedText).toContain('1 unread notification');
+    expect(renderedText).toContain('Unread');
+    expect(renderedText).toContain('Mark all read');
     expect(renderedText).toContain("Today's Hukamnama is here");
-    expect(renderedText).toContain('Daily Hukamnama');
+    expect(renderedText).toContain('Begin your day with the blessings of Gurbani.');
+    expect(renderedText).toContain('HUKAMNAMA');
+    await act(async () => {
+      tree.unmount();
+    });
   });
 
   test('FeedbackScreen renders categories and submit button cleanly', async () => {
@@ -82,5 +90,8 @@ describe('Mobile Notifications and Feedback integration', () => {
     expect(renderedText).toContain('Share Feedback or Request Support');
     expect(renderedText).toContain('Bug Report');
     expect(renderedText).toContain('Submit Feedback');
+    await act(async () => {
+      tree.unmount();
+    });
   });
 });

@@ -17,6 +17,7 @@ import {
   fetchPublishedAppContent,
   markAllNotificationsRead,
   markNotificationRead,
+  notifyUnseenUnreadItems,
   registerDeviceWithBackend,
 } from '../services/notificationsService';
 
@@ -38,8 +39,16 @@ const TAB_TARGET = {
   AudioLibrary: { screen: 'AudioTab' },
 };
 
-export function navigateForNotification(navigationRef, actionRoute, actionParams = {}) {
-  if (!navigationRef?.isReady?.()) return;
+export function navigateForNotification(
+  navigationRef,
+  actionRoute,
+  actionParams = {},
+) {
+  if (!navigationRef) return;
+  if (typeof navigationRef.isReady === 'function' && !navigationRef.isReady()) {
+    return;
+  }
+
   const route = String(actionRoute || 'Notifications').trim();
 
   if (TAB_ROUTES[route]) {
@@ -59,7 +68,6 @@ export function navigateForNotification(navigationRef, actionRoute, actionParams
     'Library',
     'Progress',
     'Settings',
-    'About',
     'SimranCounter',
     'Feedback',
   ];
@@ -79,20 +87,32 @@ export const NotificationProvider = ({ children, navigationRef }) => {
   const [publishedContent, setPublishedContent] = useState([]);
   const [runtimeConfig, setRuntimeConfig] = useState({});
 
-  const refreshNotifications = useCallback(async () => {
-    setLoading(true);
+  const refreshNotifications = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError('');
     try {
       const res = await fetchMobileNotifications();
-      setNotifications(res.items || []);
+      const items = res.items || [];
+      setNotifications(items);
       setUnreadCount(Number(res.unreadCount ?? 0));
+      if (!res.fromCache) {
+        notifyUnseenUnreadItems(items).catch(() => {});
+      }
     } catch (err) {
-      setError('We could not refresh notifications right now. Please try again.');
+      if (!silent) {
+        setError(
+          'We could not refresh notifications right now. Please check your internet connection and try again.',
+        );
+      }
       if (__DEV__) {
         console.warn('Notification refresh error:', err.message);
       }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -157,9 +177,13 @@ export const NotificationProvider = ({ children, navigationRef }) => {
         const unsubNotifee = notifee.onForegroundEvent(({ type, detail }) => {
           if (type === EventType.PRESS && detail?.notification?.data) {
             const d = detail.notification.data;
+            const nId = d.notificationId;
+            if (nId) {
+              markAsRead(String(nId)).catch(() => {});
+            }
             navigateForNotification(
               navigationRef,
-              d.action_route || d.actionRoute || 'Hukamnama',
+              d.action_route || d.actionRoute || 'Notifications',
             );
           }
         });
@@ -177,7 +201,7 @@ export const NotificationProvider = ({ children, navigationRef }) => {
           });
           const unsubForeground = msg.onMessage(async remoteMessage => {
             await displayForegroundPushNotice(remoteMessage);
-            refreshNotifications();
+            refreshNotifications({ silent: true });
           });
           const unsubOpened = msg.onNotificationOpenedApp(remoteMessage => {
             const d = remoteMessage?.data || {};
@@ -185,7 +209,7 @@ export const NotificationProvider = ({ children, navigationRef }) => {
               navigationRef,
               d.action_route || d.actionRoute || 'Hukamnama',
             );
-            refreshNotifications();
+            refreshNotifications({ silent: true });
           });
           msg
             .getInitialNotification()
@@ -213,19 +237,27 @@ export const NotificationProvider = ({ children, navigationRef }) => {
 
     const appStateSub = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        refreshNotifications();
+        refreshNotifications({ silent: true });
         refreshPublishedContent();
       }
     });
 
+    const syncInterval = setInterval(() => {
+      refreshNotifications({ silent: true });
+    }, 20000);
+    if (typeof syncInterval.unref === 'function') {
+      syncInterval.unref();
+    }
+
     return () => {
       active = false;
+      clearInterval(syncInterval);
       appStateSub?.remove?.();
       unsubscribeFns.forEach(fn => {
         if (typeof fn === 'function') fn();
       });
     };
-  }, [navigationRef, refreshNotifications, refreshPublishedContent]);
+  }, [markAsRead, navigationRef, refreshNotifications, refreshPublishedContent]);
 
   const value = useMemo(
     () => ({

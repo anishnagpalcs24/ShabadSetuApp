@@ -3,15 +3,16 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { getApps } from '@react-native-firebase/app';
 import messaging from '@react-native-firebase/messaging';
-import { SEVA_BACKEND_BASE_URL } from '../config/sevaConfig';
+import { getMobileBackendBaseUrls } from '../config/sevaConfig';
 
 const DEVICE_ID_STORAGE_KEY = '@shabadsetu_mobile_device_id';
 const NOTIFICATIONS_CACHE_KEY = '@shabadsetu_notifications_cache';
+const NOTIFIED_IDS_KEY = '@shabadsetu_notified_ids';
 const NOTIFICATION_CHANNEL_ID = 'shabadsetu-updates';
 
 let cachedDeviceId = null;
 
-async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 12000) {
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -21,12 +22,54 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 12000) {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || data?.success === false) {
-      throw new Error(data?.message || 'Unable to reach ShabadSetu server.');
+      const error = new Error(
+        data?.message || `Request failed with status ${res.status}`,
+      );
+      error.status = res.status;
+      throw error;
     }
     return data?.data ?? data;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function requestMobileBackend(path, options = {}) {
+  const candidates = getMobileBackendBaseUrls();
+  let lastError = null;
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+
+  for (const baseUrl of candidates) {
+    try {
+      return await fetchJsonWithTimeout(`${baseUrl}${cleanPath}`, options);
+    } catch (err) {
+      lastError = err;
+      // Try next candidate only when unreachable or 404 (e.g. un-redeployed host)
+    }
+  }
+
+  throw lastError || new Error('Unable to reach ShabadSetu server.');
+}
+
+export function normalizeNotificationItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  const body = String(item.message || item.body || '').trim();
+  const type = String(item.type || item.notification_type || 'announcement');
+  return {
+    id: String(item.id),
+    title: String(item.title || 'ShabadSetu'),
+    body,
+    message: body,
+    type,
+    notification_type: type,
+    image_url: item.image_url || null,
+    action_route: item.action_route || 'Notifications',
+    action_params: item.action_params || {},
+    hukamnama_date: item.hukamnama_date || null,
+    created_at: item.sent_at || item.created_at || null,
+    is_read: Boolean(item.is_read),
+    read_at: item.read_at || null,
+  };
 }
 
 export async function getOrCreateDeviceId() {
@@ -109,21 +152,18 @@ export async function registerDeviceWithBackend({
   const deviceId = await getOrCreateDeviceId();
   const fcmToken = await obtainFcmTokenSafely();
 
-  return fetchJsonWithTimeout(
-    `${SEVA_BACKEND_BASE_URL}/notifications/register-device`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        deviceId,
-        fcmToken,
-        platform: Platform.OS,
-        appVersion,
-        notificationsEnabled,
-        hukamnamaEnabled,
-      }),
-    },
-  );
+  return requestMobileBackend('/notifications/register-device', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      deviceId,
+      fcmToken,
+      platform: Platform.OS,
+      appVersion,
+      notificationsEnabled,
+      hukamnamaEnabled,
+    }),
+  });
 }
 
 export async function displayForegroundPushNotice(remoteMessage) {
@@ -136,7 +176,18 @@ export async function displayForegroundPushNotice(remoteMessage) {
       remoteMessage?.notification?.body || remoteMessage?.data?.body || '';
     if (!body && !title) return;
 
+    if (notifee?.createChannel) {
+      await notifee.createChannel({
+        id: NOTIFICATION_CHANNEL_ID,
+        name: 'ShabadSetu Updates & Hukamnama',
+        importance: AndroidImportance.HIGH,
+      });
+    }
+
     await notifee.displayNotification({
+      id: remoteMessage?.data?.notificationId
+        ? String(remoteMessage.data.notificationId)
+        : undefined,
       title,
       body,
       data: remoteMessage?.data || {},
@@ -151,16 +202,76 @@ export async function displayForegroundPushNotice(remoteMessage) {
   }
 }
 
+export async function notifyUnseenUnreadItems(items = []) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  try {
+    const raw = await AsyncStorage.getItem(NOTIFIED_IDS_KEY);
+    const seenList = raw ? JSON.parse(raw) : null;
+    const unreadItems = items.filter(i => i && !i.is_read);
+
+    // On first initialization, record existing backlog cleanly OR surface latest unread item
+    if (!Array.isArray(seenList)) {
+      const initialIds = items.map(i => String(i.id));
+      await AsyncStorage.setItem(
+        NOTIFIED_IDS_KEY,
+        JSON.stringify(initialIds.slice(0, 100)),
+      );
+      if (unreadItems.length > 0) {
+        const latest = unreadItems[0];
+        await displayForegroundPushNotice({
+          notification: { title: latest.title, body: latest.body || latest.message },
+          data: {
+            notificationId: String(latest.id),
+            action_route: latest.action_route || 'Notifications',
+          },
+        });
+      }
+      return;
+    }
+
+    const seenSet = new Set(seenList.map(String));
+    const freshUnread = unreadItems.filter(i => !seenSet.has(String(i.id)));
+    if (freshUnread.length === 0) return;
+
+    for (const item of freshUnread.slice(0, 3)) {
+      await displayForegroundPushNotice({
+        notification: { title: item.title, body: item.body || item.message },
+        data: {
+          notificationId: String(item.id),
+          action_route: item.action_route || 'Notifications',
+        },
+      });
+      seenSet.add(String(item.id));
+    }
+
+    await AsyncStorage.setItem(
+      NOTIFIED_IDS_KEY,
+      JSON.stringify(Array.from(seenSet).slice(-120)),
+    );
+  } catch {
+    // Ignore AsyncStorage / Notifee non-fatal edge issues
+  }
+}
+
 export async function fetchMobileNotifications(limit = 50) {
   const deviceId = await getOrCreateDeviceId();
   try {
-    const data = await fetchJsonWithTimeout(
-      `${SEVA_BACKEND_BASE_URL}/notifications?deviceId=${encodeURIComponent(
+    const data = await requestMobileBackend(
+      `/notifications?deviceId=${encodeURIComponent(
         deviceId,
       )}&limit=${encodeURIComponent(limit)}`,
     );
-    const items = Array.isArray(data?.items) ? data.items : [];
-    const unreadCount = Number(data?.unreadCount ?? 0);
+
+    const rawList = Array.isArray(data?.notifications)
+      ? data.notifications
+      : Array.isArray(data?.items)
+      ? data.items
+      : [];
+
+    const items = rawList.map(normalizeNotificationItem).filter(Boolean);
+    const unreadCount = Number(
+      data?.unreadCount ?? items.filter(i => !i.is_read).length,
+    );
 
     await AsyncStorage.setItem(
       NOTIFICATIONS_CACHE_KEY,
@@ -174,8 +285,11 @@ export async function fetchMobileNotifications(limit = 50) {
     );
     if (rawCache) {
       const parsed = JSON.parse(rawCache);
+      const cachedItems = Array.isArray(parsed?.items)
+        ? parsed.items.map(normalizeNotificationItem).filter(Boolean)
+        : [];
       return {
-        items: Array.isArray(parsed?.items) ? parsed.items : [],
+        items: cachedItems,
         unreadCount: Number(parsed?.unreadCount ?? 0),
         fromCache: true,
         error: err.message,
@@ -187,10 +301,8 @@ export async function fetchMobileNotifications(limit = 50) {
 
 export async function markNotificationRead(notificationId) {
   const deviceId = await getOrCreateDeviceId();
-  return fetchJsonWithTimeout(
-    `${SEVA_BACKEND_BASE_URL}/notifications/${encodeURIComponent(
-      notificationId,
-    )}/read`,
+  return requestMobileBackend(
+    `/notifications/${encodeURIComponent(notificationId)}/read`,
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -201,18 +313,15 @@ export async function markNotificationRead(notificationId) {
 
 export async function markAllNotificationsRead() {
   const deviceId = await getOrCreateDeviceId();
-  return fetchJsonWithTimeout(
-    `${SEVA_BACKEND_BASE_URL}/notifications/read-all`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId }),
-    },
-  );
+  return requestMobileBackend('/notifications/read-all', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId }),
+  });
 }
 
 export async function fetchPublishedAppContent() {
-  return fetchJsonWithTimeout(`${SEVA_BACKEND_BASE_URL}/content/published`);
+  return requestMobileBackend('/content/published');
 }
 
 export async function submitUserFeedback({
@@ -223,7 +332,7 @@ export async function submitUserFeedback({
   appVersion = '1.0.0',
 }) {
   const deviceId = await getOrCreateDeviceId();
-  return fetchJsonWithTimeout(`${SEVA_BACKEND_BASE_URL}/feedback`, {
+  return requestMobileBackend('/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -243,6 +352,7 @@ export default {
   ensureAndroidNotificationPermission,
   registerDeviceWithBackend,
   displayForegroundPushNotice,
+  notifyUnseenUnreadItems,
   fetchMobileNotifications,
   markNotificationRead,
   markAllNotificationsRead,

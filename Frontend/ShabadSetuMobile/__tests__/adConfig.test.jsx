@@ -106,6 +106,19 @@ describe('AdMob configuration, AdBanner & InterstitialAdManager', () => {
     handlers[AdEventType.CLOSED]();
     expect(onAfterClose).toHaveBeenCalledTimes(1);
     expect(mockAd.load).toHaveBeenCalledTimes(3);
+
+    // Rapid follow-up taps within cooldown skip showing ad and navigate immediately.
+    handlers[AdEventType.LOADED]();
+    const onCooldownTap = jest.fn();
+    showInterstitialAd(onCooldownTap);
+    expect(onCooldownTap).toHaveBeenCalledTimes(1);
+    expect(mockAd.show).toHaveBeenCalledTimes(1);
+
+    // After 2-minute cooldown elapses, the next loaded interstitial can present again.
+    jest.advanceTimersByTime(120 * 1000 + 1);
+    const onAfterCooldown = jest.fn();
+    showInterstitialAd(onAfterCooldown);
+    expect(mockAd.show).toHaveBeenCalledTimes(2);
   });
 
   test('AdBanner waits for SDK initialization and retries on load failure', () => {

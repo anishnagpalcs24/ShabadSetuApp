@@ -7,6 +7,7 @@ import {
 } from "../config/razorpay.js";
 import { isFirebaseConfigured } from "../config/firebase.js";
 import { recordAdminAudit } from "../middleware/adminAuth.js";
+import analyticsService from "./analytics.service.js";
 import AppError from "../utils/app-error.js";
 
 const BCRYPT_ROUNDS = 12;
@@ -34,6 +35,7 @@ export const adminPortalService = {
       dailySeriesRes,
       distributionTotalsRes,
       ticketCountsRes,
+      analyticsSnapshots,
     ] = await Promise.all([
       db.query(
         `
@@ -139,6 +141,7 @@ export const adminPortalService = {
         FROM support_tickets
         `
       ),
+      analyticsService.getOverviewSnapshots(),
     ]);
 
     const activeDevices = notifStatsRes.rows[0]?.active_devices || 0;
@@ -147,10 +150,21 @@ export const adminPortalService = {
     return {
       rangeDays: safeDays,
       kpis: {
-        totalUsers: usersStatsRes.rows[0]?.total_users || 0,
-        activeUsers: Math.max(activeAccounts, activeDevices),
+        totalUsers: analyticsSnapshots.totalRegisteredUsers,
+        totalRegisteredUsers: analyticsSnapshots.totalRegisteredUsers,
+        totalActiveUsers: analyticsSnapshots.totalActiveUsers,
+        activeUsers: Math.max(analyticsSnapshots.mau, activeAccounts, activeDevices),
         activeRegisteredUsers: activeAccounts,
         activeDevices,
+        dau: analyticsSnapshots.dau,
+        wau: analyticsSnapshots.wau,
+        mau: analyticsSnapshots.mau,
+        newUsersToday: analyticsSnapshots.newUsersToday,
+        newUsersThisWeek: analyticsSnapshots.newUsersThisWeek,
+        newUsersThisMonth: analyticsSnapshots.newUsersThisMonth,
+        weeklyGrowthPercent: analyticsSnapshots.weeklyGrowthPercent,
+        registeredMau: analyticsSnapshots.registeredMau,
+        anonymousMau: analyticsSnapshots.anonymousMau,
         newUsers: usersStatsRes.rows[0]?.new_users || 0,
         totalSevaPaise: Number(paymentsStatsRes.rows[0]?.total_seva_paise || 0),
         currentMonthSevaPaise: Number(

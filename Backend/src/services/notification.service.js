@@ -128,6 +128,21 @@ export const notificationService = {
       ]
     );
 
+    if (notificationRow.type === "hukamnama" && finalStatus === "sent") {
+      await db.query(
+        `
+        UPDATE notifications
+        SET
+          expires_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE type = 'hukamnama'
+          AND id <> $1
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+        `,
+        [notificationRow.id]
+      );
+    }
+
     return {
       notification: updatedRes.rows[0],
       fcm: fcmResult,
@@ -139,15 +154,19 @@ export const notificationService = {
     title,
     body,
     imageUrl = null,
-    type = "announcement",
+    type = null,
+    notificationType = null,
     targetAudience = "all",
+    targetFilter = {},
     targetUserId = null,
     targetDeviceId = null,
     actionRoute = "Notifications",
     actionParams = {},
     scheduledFor = null,
+    expiresAt = null,
     dedupeKey = null,
     hukamnamaDate = null,
+    isTest = false,
     testFcmToken = null,
     createdBy = null,
   }) {
@@ -157,10 +176,62 @@ export const notificationService = {
       throw new AppError("Notification title and message body are required.", 400);
     }
 
+    const resolvedType = String(type || notificationType || "announcement").trim();
+
+    let normalizedAudience = String(targetAudience || "all").trim();
+    if (normalizedAudience === "android") {
+      normalizedAudience = "all";
+    } else if (normalizedAudience === "hukamnama_subscribers") {
+      normalizedAudience = "hukamnama_opted_in";
+    } else if (normalizedAudience === "specific_user") {
+      normalizedAudience = "user";
+    }
+    if (isTest) {
+      normalizedAudience = "admin_test";
+    }
+
+    let resolvedUserId = targetUserId || targetFilter?.userId || null;
+    if (normalizedAudience === "user" && !resolvedUserId && targetFilter?.email) {
+      const userRes = await db.query(
+        `SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [String(targetFilter.email).toLowerCase().trim()]
+      );
+      resolvedUserId = userRes.rows[0]?.id || null;
+      if (!resolvedUserId) {
+        throw new AppError("Target user email not found.", 404);
+      }
+    }
+
+    let resolvedDeviceId = targetDeviceId || targetFilter?.deviceId || null;
+    if (isTest && !resolvedDeviceId) {
+      const devRes = await db.query(
+        `SELECT device_id FROM mobile_devices WHERE notifications_enabled = TRUE ORDER BY last_seen_at DESC LIMIT 1`
+      );
+      resolvedDeviceId = devRes.rows[0]?.device_id || null;
+    }
+
     const schedDate = scheduledFor ? new Date(scheduledFor) : null;
     const isScheduledFuture = Boolean(
       schedDate && !Number.isNaN(schedDate.getTime()) && schedDate.getTime() > Date.now() + 5000
     );
+
+    let parsedExpiresAt = null;
+    if (expiresAt !== null && expiresAt !== undefined && String(expiresAt).trim() !== "") {
+      const expDate = new Date(expiresAt);
+      if (Number.isNaN(expDate.getTime())) {
+        throw new AppError("Invalid expiry date/time provided.", 400);
+      }
+      const referenceMs = isScheduledFuture ? schedDate.getTime() : Date.now();
+      if (expDate.getTime() <= referenceMs) {
+        throw new AppError(
+          isScheduledFuture
+            ? "Notification expiry time must be after scheduled send time."
+            : "Notification expiry time must be in the future.",
+          400
+        );
+      }
+      parsedExpiresAt = expDate.toISOString();
+    }
 
     const initialStatus = isScheduledFuture ? "scheduled" : "sending";
     const mergedParams = {
@@ -172,18 +243,18 @@ export const notificationService = {
       ? `
         INSERT INTO notifications (
           title, body, image_url, type, target_audience, target_user_id, target_device_id,
-          action_route, action_params, status, scheduled_for, hukamnama_date, dedupe_key, created_by
+          action_route, action_params, status, scheduled_for, expires_at, hukamnama_date, dedupe_key, created_by
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15)
         ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
         RETURNING *
       `
       : `
         INSERT INTO notifications (
           title, body, image_url, type, target_audience, target_user_id, target_device_id,
-          action_route, action_params, status, scheduled_for, hukamnama_date, dedupe_key, created_by
+          action_route, action_params, status, scheduled_for, expires_at, hukamnama_date, dedupe_key, created_by
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15)
         RETURNING *
       `;
 
@@ -191,14 +262,15 @@ export const notificationService = {
       cleanTitle,
       cleanBody,
       imageUrl ? String(imageUrl).trim() : null,
-      type,
-      targetAudience,
-      targetUserId || null,
-      targetDeviceId || null,
+      resolvedType,
+      normalizedAudience,
+      resolvedUserId,
+      resolvedDeviceId,
       actionRoute || "Notifications",
       JSON.stringify(mergedParams),
       initialStatus,
       isScheduledFuture ? schedDate.toISOString() : null,
+      parsedExpiresAt,
       hukamnamaDate || null,
       dedupeKey || null,
       createdBy || null,
@@ -379,6 +451,7 @@ export const notificationService = {
         n.action_route,
         n.action_params,
         n.hukamnama_date,
+        n.expires_at,
         COALESCE(n.sent_at, n.created_at) AS created_at,
         COALESCE(un.is_read, FALSE) AS is_read,
         un.read_at
@@ -386,11 +459,12 @@ export const notificationService = {
       LEFT JOIN user_notifications un
         ON un.notification_id = n.id AND un.device_id = $1
       WHERE n.status = 'sent'
+        AND (n.expires_at IS NULL OR n.expires_at > CURRENT_TIMESTAMP)
         AND (
-          n.target_audience IN ('all', 'hukamnama_opted_in', 'announcements_opted_in')
+          n.target_audience IN ('all', 'android', 'hukamnama_opted_in', 'hukamnama_subscribers', 'announcements_opted_in')
           OR (n.target_audience = 'registered' AND $2::uuid IS NOT NULL)
-          OR (n.target_audience = 'user' AND n.target_user_id = $2::uuid)
-          OR (n.target_audience = 'admin_test' AND n.target_device_id = $1)
+          OR (n.target_audience IN ('user', 'specific_user') AND n.target_user_id = $2::uuid)
+          OR (n.target_audience = 'admin_test' AND (n.target_device_id = $1 OR n.target_device_id IS NULL))
         )
       ORDER BY COALESCE(n.sent_at, n.created_at) DESC
       LIMIT $3

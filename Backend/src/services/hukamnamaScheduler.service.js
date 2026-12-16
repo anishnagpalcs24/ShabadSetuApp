@@ -330,6 +330,38 @@ export const runDailyHukamnamaCheck = async ({
 };
 
 let schedulerInterval = null;
+let lastSyncCheckAt = 0;
+let syncPromise = null;
+
+export const ensureTodayHukamnamaSynced = async ({
+  now = new Date(),
+  minIntervalMs = 3 * 60 * 1000,
+} = {}) => {
+  if (syncPromise) {
+    return syncPromise;
+  }
+
+  const nowMs = Date.now();
+  if (lastSyncCheckAt > 0 && nowMs - lastSyncCheckAt < minIntervalMs) {
+    return { skipped: true, reason: "recent_sync" };
+  }
+
+  syncPromise = (async () => {
+    try {
+      await notificationService.processScheduledNotifications();
+      const result = await runDailyHukamnamaCheck({ now });
+      lastSyncCheckAt = Date.now();
+      return result;
+    } catch (err) {
+      logger.warn("Hukamnama sync warning:", err.message);
+      return { skipped: false, error: err.message };
+    } finally {
+      syncPromise = null;
+    }
+  })();
+
+  return syncPromise;
+};
 
 export const startBackgroundSchedulers = () => {
   if (schedulerInterval || process.env.VERCEL) {
@@ -337,14 +369,13 @@ export const startBackgroundSchedulers = () => {
   }
 
   const pollMinutes = Math.max(
-    parseInt(process.env.HUKAMNAMA_POLL_MINUTES || "15", 10) || 15,
+    parseInt(process.env.HUKAMNAMA_POLL_MINUTES || "5", 10) || 5,
     1
   );
 
   const tick = async () => {
     try {
-      await notificationService.processScheduledNotifications();
-      await runDailyHukamnamaCheck();
+      await ensureTodayHukamnamaSynced({ minIntervalMs: 0 });
     } catch (err) {
       logger.warn("Background scheduler tick warning:", err.message);
     }
@@ -354,6 +385,7 @@ export const startBackgroundSchedulers = () => {
   if (typeof schedulerInterval.unref === "function") {
     schedulerInterval.unref();
   }
+  void tick();
   logger.info(
     `Hukamnama & notification scheduler active (every ${pollMinutes}m, timezone Asia/Kolkata)`
   );
@@ -367,5 +399,6 @@ export default {
   fetchVerifiedTodayHukamnama,
   getHukamnamaSchedulerConfig,
   runDailyHukamnamaCheck,
+  ensureTodayHukamnamaSynced,
   startBackgroundSchedulers,
 };

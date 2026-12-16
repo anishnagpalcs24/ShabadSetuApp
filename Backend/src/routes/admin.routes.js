@@ -37,6 +37,7 @@ import {
   verifyDistribution,
 } from "../controllers/adminPortal.controller.js";
 import { requireAdmin, requireRole } from "../middleware/adminAuth.js";
+import { getAdminAnalytics } from "../controllers/analytics.controller.js";
 
 const router = Router();
 
@@ -65,6 +66,7 @@ router.patch("/auth/me/test-device", updateMyTestDeviceToken);
 
 // Dashboard overview & analytics
 router.get("/dashboard", getDashboardOverview);
+router.get("/analytics", getAdminAnalytics);
 
 // Seva & Razorpay payments
 router.get("/payments", listPayments);

@@ -246,8 +246,39 @@ export const detectAshtpadis = (verses) => {
   return sections.length > 1 ? sections : null;
 };
 
+/**
+ * Determines font size and color for English/Hindi transliteration lines.
+ * When Original Gurbani is hidden and exactly one transliteration script is active,
+ * that script acts as the primary reading text and responds to Gurbani font sizing
+ * using the primary dark/scripture color.
+ */
+export const getStandaloneTransliterationDisplay = ({
+  showGurbani,
+  punjlish,
+  hindiTransliteration,
+  gurbaniFontSize,
+  punjlishFontSize,
+  hindiTransliterationFontSize,
+  colors,
+}) => {
+  const englishAlone =
+    !showGurbani && Boolean(punjlish) && !hindiTransliteration;
+  const hindiAlone =
+    !showGurbani && Boolean(hindiTransliteration) && !punjlish;
+
+  return {
+    englishAlone,
+    hindiAlone,
+    englishColor: englishAlone ? colors.scripture : colors.textSecondary,
+    englishFontSize: englishAlone ? gurbaniFontSize : punjlishFontSize,
+    hindiColor: hindiAlone ? colors.scripture : colors.textSecondary,
+    hindiFontSize: hindiAlone ? gurbaniFontSize : hindiTransliterationFontSize,
+  };
+};
+
 export default {
   normalizeVerse,
   formatGurmukhiLine,
   detectAshtpadis,
+  getStandaloneTransliterationDisplay,
 };

@@ -119,7 +119,7 @@ export const FeedbackScreen = () => {
             value={subject}
             onChangeText={setSubject}
             placeholder="Short summary..."
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.muted}
             style={[
               styles.input,
               {
@@ -137,7 +137,7 @@ export const FeedbackScreen = () => {
             value={message}
             onChangeText={setMessage}
             placeholder="Describe your feedback, suggestion, or issue..."
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.muted}
             multiline
             numberOfLines={5}
             textAlignVertical="top"
@@ -163,7 +163,7 @@ export const FeedbackScreen = () => {
             keyboardType="email-address"
             autoCapitalize="none"
             placeholder="you@example.com"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.muted}
             style={[
               styles.input,
               {

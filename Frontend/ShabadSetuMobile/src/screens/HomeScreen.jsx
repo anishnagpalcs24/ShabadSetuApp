@@ -36,14 +36,13 @@ import {
   IconCalendar,
   IconHeadphones,
   IconHeart,
-  IconInfo,
   IconLayers,
   IconMenu,
   IconMoon,
   IconNote,
+  IconEkOankar,
   IconSearch,
   IconSettings,
-  IconSparkles,
   IconSun,
 } from '../components/Icons';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
@@ -210,12 +209,10 @@ export const HomeScreen = ({ navigation }) => {
       title: 'Gurbani',
       subtitle: 'Read Sri Guru Granth Sahib Ji',
       onPress: () =>
-        showInterstitialAd(() => {
-          navigation.navigate('ReaderTab', {
+        navigation.navigate('ReaderTab', {
             source: 'G',
             ang: 1,
-          });
-        }),
+          })
     },
 
     {
@@ -223,7 +220,11 @@ export const HomeScreen = ({ navigation }) => {
       icon: IconSun,
       title: 'Nitnem',
       subtitle: 'Daily prayers for disciplined life',
-      onPress: () => showInterstitialAd(() => navigation.navigate('Nitnem')),
+      onPress: () =>
+         
+navigation.navigate('Nitnem', {
+            screen: 'NitnemList',
+          })
     },
 
     {
@@ -232,7 +233,7 @@ export const HomeScreen = ({ navigation }) => {
       title: 'Sundar Gutka',
       subtitle: 'Essential bani collection in one place',
       onPress: () =>
-        showInterstitialAd(() => navigation.navigate('SundarGutkaTab')),
+       navigation.navigate('SundarGutkaTab')
     },
     {
       id: 'audio',
@@ -246,7 +247,7 @@ export const HomeScreen = ({ navigation }) => {
   const discoverItems = [
     {
       id: 'simran',
-      icon: IconSparkles,
+      icon: IconEkOankar,
       title: 'Waheguru Simran',
       subtitle: 'Open your daily reflection counter',
       onPress: () => navigation.navigate('SimranCounter'),
@@ -276,7 +277,6 @@ export const HomeScreen = ({ navigation }) => {
     { label: 'Sehaj Paath Tracker', icon: IconCalendar, route: 'Progress' },
     { label: 'Settings', icon: IconSettings, route: 'Settings' },
     { label: 'Feedback & Support', icon: IconNote, route: 'Feedback' },
-    { label: 'About ShabadSetu', icon: IconInfo, route: 'About' },
   ];
 
   const { unreadCount, runtimeConfig, publishedContent } = useNotifications();

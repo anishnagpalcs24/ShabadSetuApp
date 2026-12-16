@@ -12,6 +12,7 @@ import {
   Menu,
   MessageSquareHeart,
   Settings,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
@@ -20,7 +21,10 @@ import useAuth from "../../features/authentication/hooks/useAuth.js";
 const NAV_GROUPS = [
   {
     label: "Overview",
-    items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard, end: true }],
+    items: [
+      { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+      { to: "/analytics", label: "User Analytics", icon: TrendingUp },
+    ],
   },
   {
     label: "Seva & Finance",

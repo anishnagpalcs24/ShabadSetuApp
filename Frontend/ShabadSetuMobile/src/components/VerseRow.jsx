@@ -1,7 +1,10 @@
 import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useUserPreferences } from '../context/UserPreferencesContext';
-import { formatGurmukhiLine } from '../utils/gurbani';
+import {
+  formatGurmukhiLine,
+  getStandaloneTransliterationDisplay,
+} from '../utils/gurbani';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
 
 /**
@@ -42,6 +45,22 @@ export const VerseRow = ({
   };
 
   const gurmukhiText = formatGurmukhiLine(verse, larivaar);
+  const {
+    englishColor,
+    englishFontSize,
+    hindiColor,
+    hindiFontSize,
+    englishAlone,
+    hindiAlone,
+  } = getStandaloneTransliterationDisplay({
+    showGurbani,
+    punjlish,
+    hindiTransliteration,
+    gurbaniFontSize,
+    punjlishFontSize,
+    hindiTransliterationFontSize,
+    colors,
+  });
 
   return (
     <Pressable
@@ -110,9 +129,11 @@ export const VerseRow = ({
           style={[
             styles.transliteration,
             {
-              color: colors.textSecondary,
-              fontSize: punjlishFontSize,
-              lineHeight: Math.round(punjlishFontSize * 1.5),
+              color: englishColor,
+              fontSize: englishFontSize,
+              lineHeight: Math.round(
+                englishFontSize * (englishAlone ? 1.55 : 1.5),
+              ),
             },
           ]}
         >
@@ -125,9 +146,11 @@ export const VerseRow = ({
           style={[
             styles.hindiTranslit,
             {
-              color: colors.textSecondary,
-              fontSize: hindiTransliterationFontSize,
-              lineHeight: Math.round(hindiTransliterationFontSize * 1.55),
+              color: hindiColor,
+              fontSize: hindiFontSize,
+              lineHeight: Math.round(
+                hindiFontSize * (hindiAlone ? 1.65 : 1.55),
+              ),
             },
           ]}
         >

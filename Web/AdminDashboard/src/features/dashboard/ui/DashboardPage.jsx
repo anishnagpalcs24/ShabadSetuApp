@@ -1,9 +1,14 @@
+import { Link } from "react-router-dom";
 import {
   Activity,
+  ArrowRight,
   BellRing,
+  CalendarDays,
   CheckCircle2,
   HandCoins,
   RefreshCw,
+  TrendingUp,
+  UserCheck,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -63,19 +68,66 @@ export function DashboardPage() {
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2 style={{ fontSize: 16 }}>User Growth & Active Overview (IST)</h2>
+        <Link to="/analytics" className="btn btn-secondary btn-sm">
+          <span>Detailed User Analytics</span>
+          <ArrowRight size={14} />
+        </Link>
+      </div>
+
       <div className="stats-grid">
         <StatCard
-          title="Registered Users"
-          value={loading ? "—" : formatNumber(kpis.totalUsers)}
+          title="Total Registered Users"
+          value={loading ? "—" : formatNumber(kpis.totalRegisteredUsers ?? kpis.totalUsers)}
           subtitle={`New in last ${days}d: ${formatNumber(kpis.newUsers)}`}
           icon={Users}
         />
         <StatCard
-          title="Active Devices / Users"
-          value={loading ? "—" : formatNumber(kpis.activeUsers)}
-          subtitle={`Devices: ${formatNumber(kpis.activeDevices)} · Accounts: ${formatNumber(kpis.activeRegisteredUsers)}`}
+          title="Total Active Users"
+          value={loading ? "—" : formatNumber(kpis.totalActiveUsers ?? kpis.activeUsers)}
+          subtitle={`Registered: ${formatNumber(kpis.registeredMau)} · Anonymous: ${formatNumber(kpis.anonymousMau)}`}
           icon={Activity}
         />
+        <StatCard
+          title="Daily Active Users (DAU)"
+          value={loading ? "—" : formatNumber(kpis.dau)}
+          subtitle="Unique active actors today (IST)"
+          icon={UserCheck}
+        />
+        <StatCard
+          title="Weekly Active Users (WAU)"
+          value={loading ? "—" : formatNumber(kpis.wau)}
+          subtitle="Unique active actors (last 7d IST)"
+          icon={TrendingUp}
+        />
+        <StatCard
+          title="Monthly Active Users (MAU)"
+          value={loading ? "—" : formatNumber(kpis.mau)}
+          subtitle="Unique active actors (last 30d IST)"
+          icon={CalendarDays}
+        />
+        <StatCard
+          title="New Users Today"
+          value={loading ? "—" : formatNumber(kpis.newUsersToday)}
+          subtitle="Registered today (IST)"
+          icon={UserPlus}
+        />
+        <StatCard
+          title="New Users This Week"
+          value={loading ? "—" : formatNumber(kpis.newUsersThisWeek)}
+          subtitle={`Week growth: ${(kpis.weeklyGrowthPercent ?? 0) >= 0 ? "+" : ""}${kpis.weeklyGrowthPercent ?? 0}% vs prev week`}
+          icon={UserPlus}
+        />
+        <StatCard
+          title="New Users This Month"
+          value={loading ? "—" : formatNumber(kpis.newUsersThisMonth)}
+          subtitle="Registered this calendar month (IST)"
+          icon={UserPlus}
+        />
+      </div>
+
+      <div className="stats-grid">
         <StatCard
           title="Total Seva Received"
           value={loading ? "—" : formatCurrencyInr(kpis.totalSevaPaise)}

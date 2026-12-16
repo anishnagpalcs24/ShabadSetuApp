@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -45,6 +46,7 @@ export const SevaScreen = ({ navigation }) => {
   const [customAmountInput, setCustomAmountInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  const [resultModalVisible, setResultModalVisible] = useState(false);
 
   const customInputRef = useRef(null);
 
@@ -136,12 +138,20 @@ export const SevaScreen = ({ navigation }) => {
 
       setStatusMessage({
         type: 'success',
+        title: 'Seva Contribution Received',
+        amountRupees: effectiveAmount,
+        paymentId:
+          verified?.paymentId || paymentData?.razorpay_payment_id || '',
+        orderId: verified?.orderId || order.orderId,
+        timestamp: new Date().toLocaleString('en-IN', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }),
         text: `Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh. Thank you for your ₹${formatIndianRupees(
           effectiveAmount,
-        )} Seva.${
-          verified?.paymentId ? ` Reference: ${verified.paymentId}` : ''
-        }`,
+        )} Seva.`,
       });
+      setResultModalVisible(true);
     } catch (error) {
       const rawDesc = String(
         error?.description || error?.message || '',
@@ -158,18 +168,30 @@ export const SevaScreen = ({ navigation }) => {
       if (cancelled) {
         setStatusMessage({
           type: 'info',
-          text: 'Contribution cancelled. No amount was charged.',
+          title: 'Contribution Cancelled',
+          text: 'No amount was charged. You can contribute whenever you are ready.',
         });
       } else if (error instanceof SevaApiError) {
+        const isNotConfigured = error.code === 'NOT_CONFIGURED';
         setStatusMessage({
-          type: error.code === 'NOT_CONFIGURED' ? 'info' : 'error',
+          type: isNotConfigured ? 'info' : 'error',
+          title: isNotConfigured
+            ? 'Temporarily Unavailable'
+            : 'Contribution Could Not Be Verified',
+          amountRupees: effectiveAmount,
           text: error.message,
         });
+        if (!isNotConfigured) {
+          setResultModalVisible(true);
+        }
       } else {
         setStatusMessage({
           type: 'error',
-          text: 'Unable to complete the contribution right now. Please try again.',
+          title: 'Payment Not Completed',
+          amountRupees: effectiveAmount,
+          text: 'Your Seva contribution could not be processed. If any amount was debited, it will be automatically refunded by your bank.',
         });
+        setResultModalVisible(true);
       }
     } finally {
       setSubmitting(false);
@@ -404,10 +426,18 @@ export const SevaScreen = ({ navigation }) => {
           </View>
 
           {Boolean(statusMessage?.text) && (
-            <View
+            <Pressable
               testID="seva-status-banner"
+              accessibilityRole={
+                statusMessage.type === 'info' ? 'text' : 'button'
+              }
+              onPress={() => {
+                if (statusMessage.type !== 'info') {
+                  setResultModalVisible(true);
+                }
+              }}
               style={[
-                styles.statusBanner,
+                styles.statusCard,
                 {
                   backgroundColor:
                     statusMessage.type === 'error'
@@ -415,30 +445,88 @@ export const SevaScreen = ({ navigation }) => {
                       : innerSurface,
                   borderColor:
                     statusMessage.type === 'success'
-                      ? colors.success
+                      ? isDark
+                        ? 'rgba(52, 198, 154, 0.35)'
+                        : 'rgba(38, 115, 75, 0.28)'
                       : statusMessage.type === 'error'
-                      ? colors.error
-                      : colors.border_2 || colors.border,
+                      ? isDark
+                        ? 'rgba(240, 113, 113, 0.38)'
+                        : 'rgba(185, 74, 66, 0.28)'
+                      : colors.borderSubtle || colors.border,
                 },
               ]}
             >
-              {statusMessage.type === 'success' && (
-                <IconCheck size={16} color={colors.success} />
-              )}
-              <Text
+              <View
                 style={[
-                  styles.statusText,
+                  styles.statusIconCircle,
                   {
-                    color:
-                      statusMessage.type === 'error'
-                        ? colors.error
-                        : colors.text,
+                    backgroundColor:
+                      statusMessage.type === 'success'
+                        ? isDark
+                          ? 'rgba(52, 198, 154, 0.16)'
+                          : 'rgba(38, 115, 75, 0.12)'
+                        : statusMessage.type === 'error'
+                        ? isDark
+                          ? 'rgba(240, 113, 113, 0.18)'
+                          : 'rgba(185, 74, 66, 0.14)'
+                        : colors.iconBgSoft || colors.surface,
                   },
                 ]}
               >
-                {statusMessage.text}
-              </Text>
-            </View>
+                {statusMessage.type === 'success' ? (
+                  <IconCheck size={16} color={colors.success} />
+                ) : statusMessage.type === 'error' ? (
+                  <IconClose size={14} color={colors.error} />
+                ) : (
+                  <IconHeart size={14} color={colors.muted} />
+                )}
+              </View>
+
+              <View style={styles.statusBody}>
+                <Text
+                  style={[
+                    styles.statusTitle,
+                    {
+                      color:
+                        statusMessage.type === 'error'
+                          ? colors.error
+                          : colors.heading || colors.text,
+                    },
+                  ]}
+                >
+                  {statusMessage.title ||
+                    (statusMessage.type === 'success'
+                      ? 'Seva Contribution Received'
+                      : 'Status')}
+                </Text>
+                <Text
+                  style={[
+                    styles.statusSubtext,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  {statusMessage.type === 'success' && statusMessage.paymentId
+                    ? `₹${formatIndianRupees(statusMessage.amountRupees)} verified · Ref ${statusMessage.paymentId}`
+                    : statusMessage.text}
+                </Text>
+              </View>
+
+              {statusMessage.type !== 'info' ? (
+                <Text
+                  style={[
+                    styles.statusActionLink,
+                    {
+                      color:
+                        statusMessage.type === 'error'
+                          ? colors.error
+                          : colors.primary,
+                    },
+                  ]}
+                >
+                  {statusMessage.type === 'success' ? 'Receipt' : 'Details'}
+                </Text>
+              ) : null}
+            </Pressable>
           )}
 
           {/* 5. THANK-YOU MESSAGE */}
@@ -568,6 +656,227 @@ export const SevaScreen = ({ navigation }) => {
           </Text>
         </View>
       </ScrollView>
+
+      {/* PAYMENT RESULT RECEIPT / STATUS DIALOG */}
+      <Modal
+        visible={Boolean(resultModalVisible && statusMessage && statusMessage.type !== 'info')}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setResultModalVisible(false)}
+      >
+        <View
+          style={[
+            styles.modalBackdrop,
+            { backgroundColor: colors.dialogBackdrop || 'rgba(3, 14, 31, 0.78)' },
+          ]}
+        >
+          <View
+            testID="seva-result-modal"
+            style={[
+              styles.receiptCard,
+              lightElevation,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.receiptHalo,
+                {
+                  backgroundColor:
+                    statusMessage?.type === 'success'
+                      ? isDark
+                        ? 'rgba(52, 198, 154, 0.16)'
+                        : 'rgba(38, 115, 75, 0.12)'
+                      : isDark
+                      ? 'rgba(240, 113, 113, 0.18)'
+                      : 'rgba(185, 74, 66, 0.14)',
+                },
+              ]}
+            >
+              {statusMessage?.type === 'success' ? (
+                <IconCheck size={28} color={colors.success} />
+              ) : (
+                <IconClose size={24} color={colors.error} />
+              )}
+            </View>
+
+            <Text style={[styles.receiptTitle, { color: colors.heading }]}>
+              {statusMessage?.type === 'success'
+                ? 'Seva Contribution Received'
+                : statusMessage?.title || 'Payment Not Completed'}
+            </Text>
+
+            {statusMessage?.amountRupees ? (
+              <Text
+                style={[
+                  styles.receiptAmount,
+                  {
+                    color:
+                      statusMessage.type === 'success'
+                        ? colors.success
+                        : colors.heading,
+                  },
+                ]}
+              >
+                ₹{formatIndianRupees(statusMessage.amountRupees)}
+              </Text>
+            ) : null}
+
+            <Text
+              style={[
+                styles.receiptGreeting,
+                { color: colors.textSecondary },
+              ]}
+            >
+              {statusMessage?.text}
+            </Text>
+
+            {statusMessage?.type === 'success' && statusMessage?.paymentId ? (
+              <View
+                style={[
+                  styles.receiptDetailsBox,
+                  {
+                    backgroundColor: innerSurface,
+                    borderColor: colors.borderSubtle || colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.receiptDetailRow}>
+                  <Text
+                    style={[styles.receiptDetailLabel, { color: colors.muted }]}
+                  >
+                    Status
+                  </Text>
+                  <Text
+                    style={[
+                      styles.receiptDetailValue,
+                      { color: colors.success },
+                    ]}
+                  >
+                    Verified
+                  </Text>
+                </View>
+
+                <View style={styles.receiptDetailRow}>
+                  <Text
+                    style={[styles.receiptDetailLabel, { color: colors.muted }]}
+                  >
+                    Reference ID
+                  </Text>
+                  <Text
+                    selectable
+                    style={[styles.receiptDetailValue, { color: colors.text }]}
+                  >
+                    {statusMessage.paymentId}
+                  </Text>
+                </View>
+
+                {statusMessage.timestamp ? (
+                  <View style={styles.receiptDetailRow}>
+                    <Text
+                      style={[styles.receiptDetailLabel, { color: colors.muted }]}
+                    >
+                      Date
+                    </Text>
+                    <Text
+                      style={[
+                        styles.receiptDetailValue,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      {statusMessage.timestamp}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={styles.receiptActions}>
+              {statusMessage?.type === 'error' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setResultModalVisible(false);
+                    handleDonate();
+                  }}
+                  style={({ pressed }) => [
+                    styles.receiptPrimaryBtn,
+                    {
+                      backgroundColor: colors.primary,
+                      opacity: pressed ? 0.86 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.receiptPrimaryBtnText,
+                      { color: colors.onPrimary },
+                    ]}
+                  >
+                    Try Again
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setResultModalVisible(false)}
+                  style={({ pressed }) => [
+                    styles.receiptPrimaryBtn,
+                    {
+                      backgroundColor: colors.primary,
+                      opacity: pressed ? 0.86 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.receiptPrimaryBtnText,
+                      { color: colors.onPrimary },
+                    ]}
+                  >
+                    Done
+                  </Text>
+                </Pressable>
+              )}
+
+              {statusMessage?.type === 'error' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setResultModalVisible(false)}
+                  style={styles.receiptSecondaryBtn}
+                >
+                  <Text
+                    style={[
+                      styles.receiptSecondaryBtnText,
+                      { color: colors.muted },
+                    ]}
+                  >
+                    Dismiss
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={handleShareApp}
+                  style={styles.receiptSecondaryBtn}
+                >
+                  <Text
+                    style={[
+                      styles.receiptSecondaryBtnText,
+                      { color: isDark ? colors.accent : colors.primary },
+                    ]}
+                  >
+                    Share ShabadSetu
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -714,20 +1023,125 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.uiSemiBold,
     fontSize: 17,
   },
-  statusBanner: {
+  statusCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.md,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: RADII.md,
+    paddingVertical: SPACING.md,
+    borderRadius: RADII.lg,
     borderWidth: 1,
   },
-  statusText: {
+  statusIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusBody: {
     flex: 1,
+    gap: 2,
+  },
+  statusTitle: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 13.5,
+  },
+  statusSubtext: {
+    fontFamily: FONTS.uiRegular,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  statusActionLink: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 12.5,
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.lg,
+  },
+  receiptCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl,
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  receiptHalo: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  receiptTitle: {
+    fontFamily: FONTS.editorialSemiBold,
+    fontSize: 20,
+    textAlign: 'center',
+  },
+  receiptAmount: {
+    fontFamily: FONTS.uiBold,
+    fontSize: 34,
+    letterSpacing: -0.5,
+  },
+  receiptGreeting: {
+    fontFamily: FONTS.uiRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  receiptDetailsBox: {
+    width: '100%',
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    gap: 8,
+  },
+  receiptDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  receiptDetailLabel: {
     fontFamily: FONTS.uiMedium,
     fontSize: 12.5,
-    lineHeight: 18,
+  },
+  receiptDetailValue: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 12.5,
+  },
+  receiptActions: {
+    width: '100%',
+    gap: SPACING.sm,
+    marginTop: 4,
+  },
+  receiptPrimaryBtn: {
+    width: '100%',
+    borderRadius: RADII.full,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  receiptPrimaryBtnText: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 15,
+  },
+  receiptSecondaryBtn: {
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  receiptSecondaryBtnText: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 13.5,
   },
   thankYouNote: {
     fontFamily: FONTS.uiRegular,

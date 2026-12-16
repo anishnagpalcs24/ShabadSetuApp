@@ -2,7 +2,10 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import app from "../src/app.js";
+import db from "../src/config/db.js";
+import notificationService from "../src/services/notification.service.js";
 import hukamnamaScheduler from "../src/services/hukamnamaScheduler.service.js";
+import analyticsService from "../src/services/analytics.service.js";
 import { requireRole } from "../src/middleware/adminAuth.js";
 
 function withTestServer(fn) {
@@ -108,6 +111,154 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
         body: JSON.stringify({ category: "bug", subject: "", message: "" }),
       });
       assert.equal(fbRes.status, 400);
+
+      const analyticsAdminRes = await fetch(`${baseUrl}/api/v1/admin/analytics`);
+      assert.equal(analyticsAdminRes.status, 401);
+
+      const trackInvalidRes = await fetch(`${baseUrl}/api/v1/analytics/track`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventType: "app_open" }),
+      });
+      assert.equal(trackInvalidRes.status, 400);
     });
+  });
+
+  test("5. resolveIstDateRange resolves all 8 IST presets and previous comparison windows accurately", () => {
+    // 2026-04-15 10:00 IST (Wednesday)
+    const now = new Date("2026-04-15T04:30:00.000Z");
+
+    const today = analyticsService.resolveIstDateRange({ range: "today", now });
+    assert.equal(today.startDate, "2026-04-15");
+    assert.equal(today.endDate, "2026-04-15");
+    assert.equal(today.prevStartDate, "2026-04-14");
+    assert.equal(today.prevEndDate, "2026-04-14");
+
+    const yest = analyticsService.resolveIstDateRange({ range: "yesterday", now });
+    assert.equal(yest.startDate, "2026-04-14");
+    assert.equal(yest.endDate, "2026-04-14");
+
+    const last7 = analyticsService.resolveIstDateRange({ range: "last_7_days", now });
+    assert.equal(last7.startDate, "2026-04-09");
+    assert.equal(last7.endDate, "2026-04-15");
+    assert.equal(last7.daysCount, 7);
+    assert.equal(last7.prevStartDate, "2026-04-02");
+    assert.equal(last7.prevEndDate, "2026-04-08");
+
+    const last30 = analyticsService.resolveIstDateRange({ range: "last_30_days", now });
+    assert.equal(last30.daysCount, 30);
+
+    const thisWeek = analyticsService.resolveIstDateRange({ range: "this_week", now });
+    assert.equal(thisWeek.startDate, "2026-04-13"); // Monday
+    assert.equal(thisWeek.endDate, "2026-04-15");
+
+    const thisMonth = analyticsService.resolveIstDateRange({ range: "this_month", now });
+    assert.equal(thisMonth.startDate, "2026-04-01");
+    assert.equal(thisMonth.endDate, "2026-04-15");
+
+    const lastMonth = analyticsService.resolveIstDateRange({ range: "last_month", now });
+    assert.equal(lastMonth.startDate, "2026-03-01");
+    assert.equal(lastMonth.endDate, "2026-03-31");
+
+    const custom = analyticsService.resolveIstDateRange({
+      range: "custom",
+      startDate: "2026-04-01",
+      endDate: "2026-04-10",
+      now,
+    });
+    assert.equal(custom.daysCount, 10);
+    assert.equal(custom.prevStartDate, "2026-03-22");
+    assert.equal(custom.prevEndDate, "2026-03-31");
+
+    assert.equal(analyticsService.computeGrowthPercent(15, 10), 50);
+    assert.equal(analyticsService.computeGrowthPercent(5, 10), -50);
+    assert.equal(analyticsService.computeGrowthPercent(4, 0), 100);
+    assert.equal(analyticsService.computeGrowthPercent(0, 0), 0);
+  });
+
+  test("7. notificationService validates expiresAt cleanly", async () => {
+    await assert.rejects(
+      () =>
+        notificationService.createAndDispatch({
+          title: "Invalid expiry",
+          body: "Should fail",
+          expiresAt: "not-a-valid-date",
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    await assert.rejects(
+      () =>
+        notificationService.createAndDispatch({
+          title: "Past expiry",
+          body: "Should fail",
+          expiresAt: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    const futureSend = new Date(Date.now() + 3600_000).toISOString();
+    const earlierExpiry = new Date(Date.now() + 1800_000).toISOString();
+    await assert.rejects(
+      () =>
+        notificationService.createAndDispatch({
+          title: "Earlier than schedule",
+          body: "Should fail",
+          scheduledFor: futureSend,
+          expiresAt: earlierExpiry,
+        }),
+      (err) => err?.statusCode === 400
+    );
+  });
+
+  test("8. dispatchPersistedNotification expires previous hukamnama notifications only on hukamnama send", async () => {
+    const origQuery = db.query.bind(db);
+    const origResolve = notificationService.resolveAudienceDevices;
+    const queries = [];
+
+    db.query = async (sql, params) => {
+      queries.push({ sql, params });
+      if (String(sql).includes("RETURNING *")) {
+        return {
+          rows: [{ id: params[0], type: "hukamnama", status: params[1] }],
+        };
+      }
+      return { rows: [] };
+    };
+    notificationService.resolveAudienceDevices = async () => [];
+
+    try {
+      await notificationService.dispatchPersistedNotification({
+        id: "new-hukam-id",
+        type: "hukamnama",
+        target_audience: "all",
+        title: "Today's Hukamnama",
+        body: "Read now",
+      });
+
+      const expireQuery = queries.find((q) =>
+        String(q.sql).includes("WHERE type = 'hukamnama'")
+      );
+      assert.ok(expireQuery, "Should expire previous hukamnama notifications");
+      assert.deepEqual(expireQuery.params, ["new-hukam-id"]);
+
+      queries.length = 0;
+      await notificationService.dispatchPersistedNotification({
+        id: "new-ann-id",
+        type: "announcement",
+        target_audience: "all",
+        title: "Announcement",
+        body: "Manual message",
+      });
+
+      const unexpectedExpire = queries.find((q) =>
+        String(q.sql).includes("WHERE type = 'hukamnama'")
+      );
+      assert.equal(unexpectedExpire, undefined);
+      assert.equal(typeof hukamnamaScheduler.ensureTodayHukamnamaSynced, "function");
+    } finally {
+      db.query = origQuery;
+      notificationService.resolveAudienceDevices = origResolve;
+    }
   });
 });

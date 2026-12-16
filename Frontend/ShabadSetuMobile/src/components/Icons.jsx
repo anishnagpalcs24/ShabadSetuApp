@@ -1,5 +1,7 @@
 import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Circle, Line, Polyline, Rect } from 'react-native-svg';
+import { FONTS } from '../theme/tokens';
 
 const strokeProps = (color, strokeWidth = 1.75) => ({
   fill: 'none',
@@ -449,3 +451,36 @@ export const IconShare = ({ size = 18, color = '#24483D' }) => (
     <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" {...strokeProps(color)} />
   </Svg>
 );
+
+export const IconEkOankar = ({ size = 19, color = '#24483D' }) => {
+  const glyphSize = Math.round(size * 1.15);
+  return (
+    <View style={[iconStyles.ekOankarWrap, { width: size + 6, height: size + 6 }]}>
+      <Text
+        allowFontScaling={false}
+        style={[
+          iconStyles.ekOankarText,
+          {
+            color,
+            fontSize: glyphSize,
+            lineHeight: glyphSize + 4,
+          },
+        ]}
+      >
+        ੴ
+      </Text>
+    </View>
+  );
+};
+
+const iconStyles = StyleSheet.create({
+  ekOankarWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ekOankarText: {
+    fontFamily: FONTS.gurbaniSemiBold,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+});

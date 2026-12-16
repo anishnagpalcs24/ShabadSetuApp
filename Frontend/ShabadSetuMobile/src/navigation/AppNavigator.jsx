@@ -25,7 +25,6 @@ import { AudioPlayerScreen } from '../screens/AudioPlayerScreen';
 import { LibraryScreen } from '../screens/LibraryScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { ProgressScreen } from '../screens/ProgressScreen';
-import { AboutScreen } from '../screens/AboutScreen';
 import { HukamnamaScreen } from '../screens/HukamnamaScreen';
 import { SimranCounterScreen } from '../screens/SimranCounterScreen';
 import { SevaScreen } from '../screens/SevaScreen';
@@ -373,12 +372,6 @@ export const AppNavigator = () => {
         name="Settings"
         component={SettingsScreen}
         options={{ title: 'Settings' }}
-      />
-
-      <RootStack.Screen
-        name="About"
-        component={AboutScreen}
-        options={{ title: 'About ShabadSetu' }}
       />
 
       <RootStack.Screen
