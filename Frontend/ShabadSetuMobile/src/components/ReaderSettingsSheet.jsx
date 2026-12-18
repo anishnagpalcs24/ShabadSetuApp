@@ -38,6 +38,21 @@ const SectionTitle = ({ title, subtitle, colors }) => (
   </View>
 );
 
+const getSwitchProps = (value, colors, isDark) => ({
+  value: Boolean(value),
+  trackColor: isDark
+    ? { false: '#183358', true: '#8F7133' }
+    : { false: colors.border, true: colors.primary },
+  thumbColor: isDark
+    ? value
+      ? '#F5DE9E'
+      : '#94A8C4'
+    : value
+      ? '#FFFFFF'
+      : '#CBD5E1',
+  ios_backgroundColor: isDark ? '#183358' : colors.border,
+});
+
 const SettingRow = ({
   label,
   description,
@@ -52,7 +67,9 @@ const SettingRow = ({
       styles.settingRow,
       !last && {
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.borderSubtle,
+        borderBottomColor: isDark
+          ? 'rgba(214, 179, 100, 0.14)'
+          : colors.borderSubtle,
       },
     ]}
   >
@@ -68,14 +85,8 @@ const SettingRow = ({
     </View>
 
     <Switch
-      value={Boolean(value)}
+      {...getSwitchProps(value, colors, isDark)}
       onValueChange={onChange}
-      trackColor={{
-        false: colors.border,
-        true: isDark ? colors.accent : colors.primary,
-      }}
-      thumbColor={value ? '#FFFFFF' : '#CBD5E1'}
-      ios_backgroundColor={colors.border}
     />
   </View>
 );
@@ -87,7 +98,7 @@ const SettingsCard = ({ children, colors, isDark }) => (
       !isDark && styles.lightCardShadow,
       {
         backgroundColor: colors.surface,
-        borderColor: colors.border,
+        borderColor: isDark ? 'rgba(214, 179, 100, 0.24)' : colors.border,
       },
     ]}
   >
@@ -101,7 +112,7 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
   const {
     colors,
     isDark,
-    toggleTheme,
+    setTheme,
     fontSize,
     setFontSize,
     showGurbani,
@@ -120,6 +131,18 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
 
   const previewSize =
     GURBANI_FONT_SIZES[fontSize] || GURBANI_FONT_SIZES.medium;
+
+  const darkGold = colors.accentGold || '#D6B364';
+  const themeAccent = isDark ? darkGold : colors.primary;
+  const accentSoftBg = isDark
+    ? 'rgba(214, 179, 100, 0.14)'
+    : colors.primaryLight;
+  const accentSoftBorder = isDark
+    ? 'rgba(214, 179, 100, 0.36)'
+    : 'rgba(30, 70, 57, 0.16)';
+  const subtleDivider = isDark
+    ? 'rgba(214, 179, 100, 0.14)'
+    : colors.borderSubtle;
 
   const scriptureOptions = [
     {
@@ -189,7 +212,9 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
             styles.sheet,
             {
               backgroundColor: colors.background,
-              borderColor: colors.border,
+              borderColor: isDark
+                ? 'rgba(214, 179, 100, 0.28)'
+                : colors.border,
               paddingBottom: Math.max(insets.bottom, SPACING.md),
             },
           ]}
@@ -197,7 +222,11 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
           <View
             style={[
               styles.handle,
-              { backgroundColor: colors.border },
+              {
+                backgroundColor: isDark
+                  ? 'rgba(214, 179, 100, 0.38)'
+                  : colors.border,
+              },
             ]}
           />
 
@@ -205,7 +234,7 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
           <View
             style={[
               styles.header,
-              { borderBottomColor: colors.borderSubtle },
+              { borderBottomColor: subtleDivider },
             ]}
           >
             <View style={styles.headerLeft}>
@@ -213,15 +242,15 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                 style={[
                   styles.headerIcon,
                   {
-                    backgroundColor: isDark
-                      ? colors.accentSoft
-                      : colors.primaryLight,
+                    backgroundColor: accentSoftBg,
+                    borderWidth: 1,
+                    borderColor: accentSoftBorder,
                   },
                 ]}
               >
                 <IconSettings
                   size={19}
-                  color={isDark ? colors.accent : colors.primary}
+                  color={themeAccent}
                 />
               </View>
 
@@ -245,13 +274,17 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                   backgroundColor: isDark
                     ? colors.surface_2
                     : colors.primaryLight,
+                  borderWidth: 1,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.24)'
+                    : colors.border,
                 },
               ]}
               hitSlop={8}
             >
               <IconClose
-                size={19}
-                color={isDark ? colors.textSecondary : colors.primary}
+                size={18}
+                color={isDark ? colors.text : colors.primary}
               />
             </Pressable>
           </View>
@@ -287,24 +320,29 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                         styles.fontButton,
                         {
                           backgroundColor: selected
-                            ? isDark
-                              ? colors.accent
-                              : colors.primary
-                            : colors.surface_2,
+                            ? themeAccent
+                            : isDark
+                              ? '#081C38'
+                              : colors.surface_2,
                           borderColor: selected
                             ? isDark
-                              ? colors.accent
+                              ? '#E8CC84'
                               : colors.primary
-                            : colors.border,
+                            : isDark
+                              ? 'rgba(214, 179, 100, 0.22)'
+                              : colors.border,
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.fontButtonText,
+                          selected && styles.fontButtonTextSelected,
                           {
                             color: selected
-                              ? '#FFFFFF'
+                              ? isDark
+                                ? '#06162E'
+                                : '#FFFFFF'
                               : colors.textSecondary,
                           },
                         ]}
@@ -321,8 +359,10 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                 style={[
                   styles.preview,
                   {
-                    backgroundColor: isDark ? colors.surface_2 : '#EDF5F0',
-                    borderColor: isDark ? colors.borderSubtle : '#D0E0D7',
+                    backgroundColor: isDark ? '#081C38' : '#EDF5F0',
+                    borderColor: isDark
+                      ? 'rgba(214, 179, 100, 0.22)'
+                      : '#D0E0D7',
                   },
                 ]}
               >
@@ -335,14 +375,24 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                   >
                     PREVIEW
                   </Text>
-                  <Text
+                  <View
                     style={[
-                      styles.previewSize,
-                      { color: isDark ? colors.accent : colors.primary },
+                      styles.previewSizeBadge,
+                      {
+                        backgroundColor: accentSoftBg,
+                        borderColor: accentSoftBorder,
+                      },
                     ]}
                   >
-                    {fontSize.toUpperCase()}
-                  </Text>
+                    <Text
+                      style={[
+                        styles.previewSize,
+                        { color: themeAccent },
+                      ]}
+                    >
+                      {fontSize.toUpperCase()}
+                    </Text>
+                  </View>
                 </View>
 
                 <Text
@@ -365,21 +415,21 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
               <View
                 style={[
                   styles.themeRow,
-                  { borderTopColor: colors.borderSubtle },
+                  { borderTopColor: subtleDivider },
                 ]}
               >
                 <View
                   style={[
                     styles.themeIcon,
                     {
-                      backgroundColor: isDark
-                        ? colors.accentSoft
-                        : colors.primaryLight,
+                      backgroundColor: accentSoftBg,
+                      borderWidth: 1,
+                      borderColor: accentSoftBorder,
                     },
                   ]}
                 >
                   {isDark ? (
-                    <IconMoon size={18} color={colors.accent} />
+                    <IconMoon size={18} color={darkGold} />
                   ) : (
                     <IconSun size={18} color={colors.primary} />
                   )}
@@ -405,14 +455,11 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                 </View>
 
                 <Switch
-                  value={isDark}
-                  onValueChange={toggleTheme}
-                  trackColor={{
-                    false: colors.border,
-                    true: isDark ? colors.accent : colors.primary,
-                  }}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={colors.border}
+                  key={isDark ? 'dark' : 'light'}
+                  {...getSwitchProps(isDark, colors, isDark)}
+                  onValueChange={nextValue =>
+                    setTheme(nextValue ? 'dark' : 'light')
+                  }
                 />
               </View>
             </SettingsCard>
@@ -460,7 +507,10 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
           <View
             style={[
               styles.footer,
-              { borderTopColor: colors.borderSubtle },
+              {
+                borderTopColor: subtleDivider,
+                backgroundColor: colors.background,
+              },
             ]}
           >
             <Pressable
@@ -470,12 +520,21 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                 styles.doneButton,
                 !isDark && styles.lightDoneShadow,
                 {
-                  backgroundColor: isDark ? colors.accent : colors.primary,
+                  backgroundColor: themeAccent,
+                  borderWidth: isDark ? 1 : 0,
+                  borderColor: isDark ? '#E8CC84' : 'transparent',
                   opacity: pressed ? 0.85 : 1,
                 },
               ]}
             >
-              <Text style={styles.doneText}>Done</Text>
+              <Text
+                style={[
+                  styles.doneText,
+                  { color: isDark ? '#06162E' : '#FFFFFF' },
+                ]}
+              >
+                Done
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -620,6 +679,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
 
+  fontButtonTextSelected: {
+    fontFamily: FONTS.uiBold,
+  },
+
   preview: {
     borderWidth: 1,
     borderRadius: 12,
@@ -631,6 +694,7 @@ const styles = StyleSheet.create({
   previewHeader: {
     width: '100%',
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
 
@@ -640,9 +704,17 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
 
+  previewSizeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+
   previewSize: {
-    fontFamily: FONTS.uiSemiBold,
-    fontSize: 10,
+    fontFamily: FONTS.uiBold,
+    fontSize: 9,
+    letterSpacing: 0.7,
   },
 
   previewVerse: {
@@ -735,8 +807,7 @@ const styles = StyleSheet.create({
   },
 
   doneText: {
-    color: '#FFFFFF',
-    fontFamily: FONTS.uiSemiBold,
+    fontFamily: FONTS.uiBold,
     fontSize: 14,
   },
 });

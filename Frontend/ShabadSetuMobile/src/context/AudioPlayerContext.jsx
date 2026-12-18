@@ -98,8 +98,13 @@ export const AudioPlayerProvider = ({ children }) => {
         }
       }
     } catch (err) {
-      setCatalogError(getOnlineErrorMessage(err));
-      setPlaylist(AUDIO_CATALOG_FALLBACK.filter((b) => b.is_available));
+      const fallbackPlaylist = AUDIO_CATALOG_FALLBACK.filter(
+        (b) => b.is_available && b.audio_url,
+      );
+      setPlaylist(fallbackPlaylist);
+      setCatalogError(
+        fallbackPlaylist.length > 0 ? null : getOnlineErrorMessage(err),
+      );
     } finally {
       setCatalogLoading(false);
     }

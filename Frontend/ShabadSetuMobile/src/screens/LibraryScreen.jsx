@@ -25,23 +25,25 @@ import {
 import { EmptyState, LoadingState } from '../components/StateViews';
 import {
   IconArrowRight,
+  IconBookmark,
   IconClock,
   IconClose,
   IconFolder,
+  IconNote,
   IconPlus,
   IconTrash,
 } from '../components/Icons';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
 
 const TABS = [
-  { id: 'bookmarks', label: 'Bookmarks' },
-  { id: 'collections', label: 'Collections' },
-  { id: 'notes', label: 'Notes' },
-  { id: 'history', label: 'History' },
+  { id: 'bookmarks', label: 'Bookmarks', icon: IconBookmark },
+  { id: 'collections', label: 'Collections', icon: IconFolder },
+  { id: 'notes', label: 'Notes', icon: IconNote },
+  { id: 'history', label: 'History', icon: IconClock },
 ];
 
 export const LibraryScreen = ({ navigation, route }) => {
-  const { colors } = useUserPreferences();
+  const { colors, isDark } = useUserPreferences();
   const { navigateToAng } = useReader();
 
   const [activeTab, setActiveTab] = useState(
@@ -181,49 +183,127 @@ export const LibraryScreen = ({ navigation, route }) => {
     return history.length;
   };
 
+  const darkGold = colors.accentGold || '#D6B364';
+  const themeAccent = isDark ? darkGold : colors.accent || '#9E7330';
+  const primaryAccent = isDark ? darkGold : colors.primary;
+  const primaryFg = isDark ? colors.heroStart || '#06162E' : colors.onPrimary;
+  const cardBorder = isDark
+    ? 'rgba(214, 179, 100, 0.26)'
+    : 'rgba(158, 115, 48, 0.20)';
+  const subtleGoldBg = isDark ? 'rgba(214, 179, 100, 0.14)' : colors.accentSoft;
+  const subtleGoldBorder = isDark
+    ? 'rgba(214, 179, 100, 0.36)'
+    : colors.accentBorder || 'rgba(158, 115, 48, 0.28)';
+
   const renderHeader = () => (
     <View style={styles.headerBlock}>
-      <View style={[styles.badgeGold, { backgroundColor: colors.accentSoft }]}>
-        <Text style={[styles.badgeGoldText, { color: colors.accent }]}>
-          ਮੇਰੀ ਲਾਇਬ੍ਰੇਰੀ
-        </Text>
+      <View style={styles.eyebrowRow}>
+        <View
+          style={[
+            styles.badgeGold,
+            {
+              backgroundColor: subtleGoldBg,
+              borderColor: subtleGoldBorder,
+              borderWidth: 1,
+            },
+          ]}
+        >
+          <Text style={[styles.badgeGoldText, { color: themeAccent }]}>
+            ਮੇਰੀ ਲਾਇਬ੍ਰੇਰੀ
+          </Text>
+        </View>
+        <View
+          style={[styles.eyebrowAccentBar, { backgroundColor: themeAccent }]}
+        />
       </View>
-      <Text style={[styles.title, { color: colors.text }]}>My Library</Text>
+
+      <Text style={[styles.title, { color: colors.heading || colors.text }]}>
+        My Library
+      </Text>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
         Saved verses, custom study collections, and personal notes stored locally on your device.
       </Text>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabsContainer}
+      <View
+        style={[
+          styles.tabsTrack,
+          {
+            backgroundColor: isDark ? '#071B37' : colors.surface_2,
+            borderColor: isDark ? 'rgba(214, 179, 100, 0.22)' : colors.border,
+          },
+        ]}
       >
         {TABS.map((t) => {
           const isActive = activeTab === t.id;
+          const TabIcon = t.icon;
+          const count = getTabCount(t.id);
+
           return (
             <Pressable
               key={t.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
               onPress={() => setActiveTab(t.id)}
-              style={[
-                styles.tabPill,
-                {
-                  backgroundColor: isActive ? colors.primary : colors.surface,
-                  borderColor: isActive ? colors.primary : colors.border,
+              style={({ pressed }) => [
+                styles.tabSegment,
+                isActive && {
+                  backgroundColor: isDark
+                    ? 'rgba(214, 179, 100, 0.16)'
+                    : colors.primary,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.55)'
+                    : colors.primary,
                 },
+                !isActive && pressed && { opacity: 0.78 },
               ]}
             >
+              <View style={styles.tabTopLine}>
+                <TabIcon
+                  size={14}
+                  color={
+                    isActive
+                      ? isDark
+                        ? darkGold
+                        : colors.onPrimary
+                      : colors.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.tabCountText,
+                    {
+                      color: isActive
+                        ? isDark
+                          ? darkGold
+                          : colors.onPrimary
+                        : colors.muted,
+                    },
+                  ]}
+                >
+                  {count}
+                </Text>
+              </View>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
                 style={[
-                  styles.tabPillText,
-                  { color: isActive ? colors.onPrimary : colors.text },
+                  styles.tabSegmentLabel,
+                  {
+                    color: isActive
+                      ? isDark
+                        ? darkGold
+                        : colors.onPrimary
+                      : colors.textSecondary,
+                  },
                 ]}
               >
-                {t.label} ({getTabCount(t.id)})
+                {t.label}
               </Text>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
 
@@ -232,7 +312,10 @@ export const LibraryScreen = ({ navigation, route }) => {
       edges={['bottom']}
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {renderHeader()}
 
         {loading ? (
@@ -240,6 +323,7 @@ export const LibraryScreen = ({ navigation, route }) => {
         ) : activeTab === 'bookmarks' ? (
           bookmarks.length === 0 ? (
             <EmptyState
+              icon={IconBookmark}
               title="No bookmarks saved yet"
               message="Double-tap any verse in the Gurbani Reader or Gutka to bookmark verses here for contemplation."
               actionLabel="Open Gurbani Reader"
@@ -252,12 +336,22 @@ export const LibraryScreen = ({ navigation, route }) => {
                   key={b.id || `${b.lineId}_${idx}`}
                   style={[
                     styles.card,
-                    { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
+                    !isDark && styles.lightElevation,
+                    { backgroundColor: colors.surface, borderColor: cardBorder },
                   ]}
                 >
                   <View style={styles.cardTopRow}>
-                    <View style={[styles.sourceTag, { backgroundColor: colors.surfaceHover }]}>
-                      <Text style={[styles.sourceTagText, { color: colors.primary }]}>
+                    <View
+                      style={[
+                        styles.sourceTag,
+                        {
+                          backgroundColor: subtleGoldBg,
+                          borderColor: subtleGoldBorder,
+                          borderWidth: isDark ? 1 : 0,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.sourceTagText, { color: primaryAccent }]}>
                         {b.baniTitle
                           ? b.baniTitle
                           : `Ang ${b.pageNumber || b.page_number || '—'}`}
@@ -268,13 +362,18 @@ export const LibraryScreen = ({ navigation, route }) => {
                         onPress={() => handleOpenSavedVerse(b)}
                         style={[
                           styles.readBtn,
-                          { backgroundColor: colors.surfaceHover, borderColor: colors.border },
+                          {
+                            backgroundColor: isDark ? '#081C38' : colors.surfaceHover,
+                            borderColor: isDark
+                              ? 'rgba(214, 179, 100, 0.30)'
+                              : colors.border,
+                          },
                         ]}
                       >
                         <Text style={[styles.readBtnText, { color: colors.text }]}>
                           Read
                         </Text>
-                        <IconArrowRight size={13} color={colors.accent} />
+                        <IconArrowRight size={13} color={themeAccent} />
                       </Pressable>
                       <Pressable
                         onPress={() => handleDeleteBookmark(b.id, b.lineId)}
@@ -306,10 +405,10 @@ export const LibraryScreen = ({ navigation, route }) => {
               </Text>
               <Pressable
                 onPress={() => setShowCreateColModal(true)}
-                style={[styles.primarySmallBtn, { backgroundColor: colors.primary }]}
+                style={[styles.primarySmallBtn, { backgroundColor: primaryAccent }]}
               >
-                <IconPlus size={14} color={colors.onPrimary} />
-                <Text style={[styles.primarySmallBtnText, { color: colors.onPrimary }]}>
+                <IconPlus size={14} color={primaryFg} />
+                <Text style={[styles.primarySmallBtnText, { color: primaryFg }]}>
                   New Collection
                 </Text>
               </Pressable>
@@ -317,6 +416,7 @@ export const LibraryScreen = ({ navigation, route }) => {
 
             {collections.length === 0 ? (
               <EmptyState
+                icon={IconFolder}
                 title="No collections created yet"
                 message="Group shabads for Amritvela simran, Anand Karaj, or specific spiritual themes."
                 actionLabel="Create First Collection"
@@ -331,12 +431,13 @@ export const LibraryScreen = ({ navigation, route }) => {
                     key={c.id}
                     style={[
                       styles.card,
-                      { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
+                      !isDark && styles.lightElevation,
+                      { backgroundColor: colors.surface, borderColor: cardBorder },
                     ]}
                   >
                     <View style={styles.cardTopRow}>
                       <View style={styles.colTitleWrap}>
-                        <IconFolder size={18} color={colors.accent} />
+                        <IconFolder size={18} color={themeAccent} />
                         <Text style={[styles.colTitle, { color: colors.text }]}>
                           {c.title}
                         </Text>
@@ -363,8 +464,8 @@ export const LibraryScreen = ({ navigation, route }) => {
                             style={[
                               styles.nestedItem,
                               {
-                                backgroundColor: colors.surfaceHover,
-                                borderColor: colors.borderSubtle,
+                                backgroundColor: isDark ? '#081C38' : colors.surfaceHover,
+                                borderColor: cardBorder,
                               },
                             ]}
                           >
@@ -396,7 +497,16 @@ export const LibraryScreen = ({ navigation, route }) => {
                       </View>
                     )}
 
-                    <View style={[styles.colFooter, { borderTopColor: colors.borderSubtle }]}>
+                    <View
+                      style={[
+                        styles.colFooter,
+                        {
+                          borderTopColor: isDark
+                            ? 'rgba(214, 179, 100, 0.16)'
+                            : colors.borderSubtle,
+                        },
+                      ]}
+                    >
                       <Text style={[styles.colCount, { color: colors.muted }]}>
                         {items.length} {items.length === 1 ? 'Verse' : 'Verses'} saved
                       </Text>
@@ -404,7 +514,7 @@ export const LibraryScreen = ({ navigation, route }) => {
                         <Pressable
                           onPress={() => setExpandedColId(isExpanded ? null : c.id)}
                         >
-                          <Text style={[styles.expandLink, { color: colors.primary }]}>
+                          <Text style={[styles.expandLink, { color: primaryAccent }]}>
                             {isExpanded ? 'Hide' : 'View'}
                           </Text>
                         </Pressable>
@@ -418,6 +528,7 @@ export const LibraryScreen = ({ navigation, route }) => {
         ) : activeTab === 'notes' ? (
           notes.length === 0 ? (
             <EmptyState
+              icon={IconNote}
               title="No notes written yet"
               message="Double-tap any verse while reading to save personal contemplation notes."
               actionLabel="Explore Reader"
@@ -435,12 +546,22 @@ export const LibraryScreen = ({ navigation, route }) => {
                     key={n.id}
                     style={[
                       styles.card,
-                      { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
+                      !isDark && styles.lightElevation,
+                      { backgroundColor: colors.surface, borderColor: cardBorder },
                     ]}
                   >
                     <View style={styles.cardTopRow}>
-                      <View style={[styles.badgeGold, { backgroundColor: colors.accentSoft }]}>
-                        <Text style={[styles.badgeGoldText, { color: colors.accent }]}>
+                      <View
+                        style={[
+                          styles.badgeGold,
+                          {
+                            backgroundColor: subtleGoldBg,
+                            borderColor: subtleGoldBorder,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.badgeGoldText, { color: themeAccent }]}>
                           {n.baniTitle
                             ? n.baniTitle
                             : n.pageNumber
@@ -454,13 +575,18 @@ export const LibraryScreen = ({ navigation, route }) => {
                             onPress={() => handleOpenSavedVerse(n)}
                             style={[
                               styles.readBtn,
-                              { backgroundColor: colors.surfaceHover, borderColor: colors.border },
+                              {
+                                backgroundColor: isDark ? '#081C38' : colors.surfaceHover,
+                                borderColor: isDark
+                                  ? 'rgba(214, 179, 100, 0.30)'
+                                  : colors.border,
+                              },
                             ]}
                           >
                             <Text style={[styles.readBtnText, { color: colors.text }]}>
                               Read
                             </Text>
-                            <IconArrowRight size={13} color={colors.accent} />
+                            <IconArrowRight size={13} color={themeAccent} />
                           </Pressable>
                         )}
                         <Pressable
@@ -477,7 +603,7 @@ export const LibraryScreen = ({ navigation, route }) => {
                       <View
                         style={[
                           styles.noteVerseBox,
-                          { backgroundColor: colors.surfaceHover },
+                          { backgroundColor: isDark ? '#081C38' : colors.surfaceHover },
                         ]}
                       >
                         <Text style={[styles.noteVerseText, { color: colors.scripture }]}>
@@ -514,6 +640,7 @@ export const LibraryScreen = ({ navigation, route }) => {
 
             {history.length === 0 ? (
               <EmptyState
+                icon={IconClock}
                 title="No reading history recorded"
                 message="Your recently opened Angs and Nitnem Banis will appear here for easy resumption."
                 actionLabel="Start Reading"
@@ -526,17 +653,18 @@ export const LibraryScreen = ({ navigation, route }) => {
                   onPress={() => handleOpenSavedVerse(h)}
                   style={[
                     styles.card,
-                    { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
+                    !isDark && styles.lightElevation,
+                    { backgroundColor: colors.surface, borderColor: cardBorder },
                   ]}
                 >
                   <View style={styles.cardTopRow}>
                     <View style={styles.colTitleWrap}>
-                      <IconClock size={16} color={colors.accent} />
+                      <IconClock size={16} color={themeAccent} />
                       <Text style={[styles.colTitle, { color: colors.text }]}>
                         {h.baniTitle || h.title || `Ang ${h.pageNumber || 1}`}
                       </Text>
                     </View>
-                    <IconArrowRight size={15} color={colors.accent} />
+                    <IconArrowRight size={15} color={themeAccent} />
                   </View>
                   {Boolean(h.subtitle) && (
                     <Text style={[styles.colDesc, { color: colors.textSecondary }]}>
@@ -567,7 +695,10 @@ export const LibraryScreen = ({ navigation, route }) => {
             onPress={() => {}}
             style={[
               styles.modalCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              {
+                backgroundColor: colors.surface,
+                borderColor: cardBorder,
+              },
             ]}
           >
             <View style={styles.modalHeader}>
@@ -575,7 +706,7 @@ export const LibraryScreen = ({ navigation, route }) => {
                 Create Collection
               </Text>
               <Pressable onPress={() => setShowCreateColModal(false)}>
-                <IconClose size={18} color={colors.textSecondary} />
+                <IconClose size={18} color={themeAccent} />
               </Pressable>
             </View>
 
@@ -587,8 +718,8 @@ export const LibraryScreen = ({ navigation, route }) => {
               style={[
                 styles.modalInput,
                 {
-                  backgroundColor: colors.surfaceHover,
-                  borderColor: colors.border,
+                  backgroundColor: isDark ? '#071B37' : colors.surfaceHover,
+                  borderColor: cardBorder,
                   color: colors.text,
                 },
               ]}
@@ -603,8 +734,8 @@ export const LibraryScreen = ({ navigation, route }) => {
                 styles.modalInput,
                 styles.modalTextarea,
                 {
-                  backgroundColor: colors.surfaceHover,
-                  borderColor: colors.border,
+                  backgroundColor: isDark ? '#071B37' : colors.surfaceHover,
+                  borderColor: cardBorder,
                   color: colors.text,
                 },
               ]}
@@ -612,9 +743,9 @@ export const LibraryScreen = ({ navigation, route }) => {
 
             <Pressable
               onPress={handleCreateCollection}
-              style={[styles.modalSaveBtn, { backgroundColor: colors.primary }]}
+              style={[styles.modalSaveBtn, { backgroundColor: primaryAccent }]}
             >
-              <Text style={[styles.modalSaveText, { color: colors.onPrimary }]}>
+              <Text style={[styles.modalSaveText, { color: primaryFg }]}>
                 Create Collection
               </Text>
             </Pressable>
@@ -637,6 +768,24 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.base,
     gap: SPACING.sm,
   },
+  lightElevation: {
+    elevation: 2,
+    shadowColor: '#162D24',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  eyebrowAccentBar: {
+    width: 22,
+    height: 2,
+    borderRadius: RADII.full,
+    opacity: 0.85,
+  },
   badgeGold: {
     alignSelf: 'flex-start',
     paddingHorizontal: SPACING.md,
@@ -649,26 +798,45 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: FONTS.editorialSemiBold,
-    fontSize: 24,
+    fontSize: 25,
   },
   subtitle: {
     fontFamily: FONTS.uiRegular,
     fontSize: 13,
     lineHeight: 19,
   },
-  tabsContainer: {
-    gap: SPACING.sm,
-    paddingTop: SPACING.sm,
-  },
-  tabPill: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 8,
-    borderRadius: RADII.full,
+  tabsTrack: {
+    flexDirection: 'row',
     borderWidth: 1,
+    borderRadius: RADII.lg,
+    padding: 4,
+    gap: 4,
+    marginTop: SPACING.xs,
   },
-  tabPillText: {
+  tabSegment: {
+    flex: 1,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  tabTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tabCountText: {
+    fontFamily: FONTS.uiBold,
+    fontSize: 11.5,
+  },
+  tabSegmentLabel: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 13,
+    fontSize: 11.5,
+    textAlign: 'center',
   },
   listCol: {
     gap: SPACING.md,

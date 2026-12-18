@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { getMobileBackendBaseUrls } from '../config/sevaConfig';
+import { fetchTodayHukamnama } from './hukamnamaApi';
 
 const DEVICE_ID_STORAGE_KEY = '@shabadsetu_mobile_device_id';
 const DEVICE_TOKEN_STORAGE_KEY = '@shabadsetu_mobile_device_token';
 const NOTIFICATIONS_CACHE_KEY = '@shabadsetu_notifications_cache';
 const NOTIFIED_IDS_KEY = '@shabadsetu_notified_ids';
+const LOCAL_READ_IDS_KEY = '@shabadsetu_local_read_notification_ids';
 const NOTIFICATION_CHANNEL_ID = 'shabadsetu-updates';
 
 let cachedDeviceId = null;
@@ -353,6 +355,51 @@ export async function notifyUnseenUnreadItems(items = []) {
   }
 }
 
+async function getLocalReadNotificationIds() {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_READ_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function markLocalNotificationIdsRead(ids = []) {
+  try {
+    const existing = await getLocalReadNotificationIds();
+    ids.filter(Boolean).forEach(id => existing.add(String(id)));
+    await AsyncStorage.setItem(
+      LOCAL_READ_IDS_KEY,
+      JSON.stringify(Array.from(existing).slice(-100)),
+    );
+  } catch {
+    // Non-fatal local read persistence guard
+  }
+}
+
+async function buildLiveHukamnamaNotification() {
+  const hukam = await fetchTodayHukamnama();
+  const dateIso =
+    hukam?.date?.gregorianIso || new Date().toISOString().slice(0, 10);
+  const ang = hukam?.ang ? ` · Ang ${hukam.ang}` : '';
+  const id = `hukamnama_${dateIso}`;
+  const readSet = await getLocalReadNotificationIds();
+
+  const item = normalizeNotificationItem({
+    id,
+    title: "Today's Hukamnama is here 🙏",
+    message: `Begin your day with the blessings of Gurbani. Tap to read today's Hukamnama on ShabadSetu. (${dateIso}${ang})`,
+    type: 'hukamnama',
+    action_route: 'Hukamnama',
+    hukamnama_date: dateIso,
+    is_read: readSet.has(id),
+    created_at: new Date().toISOString(),
+  });
+
+  return item ? [item] : [];
+}
+
 export async function fetchMobileNotifications(limit = 50) {
   try {
     const data = await requestAuthenticatedDevice(
@@ -368,7 +415,10 @@ export async function fetchMobileNotifications(limit = 50) {
       ? data.items
       : [];
 
-    const items = filterHukamnamaOnlyItems(rawList);
+    const readSet = await getLocalReadNotificationIds();
+    const items = filterHukamnamaOnlyItems(rawList).map(item =>
+      readSet.has(item.id) ? { ...item, is_read: true } : item,
+    );
     const unreadCount = items.filter(i => !i.is_read).length;
 
     await AsyncStorage.setItem(
@@ -388,7 +438,10 @@ export async function fetchMobileNotifications(limit = 50) {
       } catch {
         parsed = null;
       }
-      const cachedItems = filterHukamnamaOnlyItems(parsed?.items);
+      const readSet = await getLocalReadNotificationIds();
+      const cachedItems = filterHukamnamaOnlyItems(parsed?.items).map(item =>
+        readSet.has(item.id) ? { ...item, is_read: true } : item,
+      );
       const unreadCount = cachedItems.filter(i => !i.is_read).length;
       if (
         Array.isArray(parsed?.items) &&
@@ -406,11 +459,35 @@ export async function fetchMobileNotifications(limit = 50) {
         error: err.message,
       };
     }
+
+    // Fallback to genuine live Hukamnama endpoint when backend /notifications returns 5xx/unavailable
+    try {
+      const liveItems = await buildLiveHukamnamaNotification();
+      if (liveItems.length > 0) {
+        const unreadCount = liveItems.filter(i => !i.is_read).length;
+        await AsyncStorage.setItem(
+          NOTIFICATIONS_CACHE_KEY,
+          JSON.stringify({ items: liveItems, unreadCount, cachedAt: Date.now() }),
+        ).catch(() => {});
+        return {
+          items: liveItems,
+          unreadCount,
+          fromCache: false,
+        };
+      }
+    } catch {
+      // Genuine offline or live Hukamnama unavailable: rethrow original error below
+    }
+
     throw err;
   }
 }
 
 export async function markNotificationRead(notificationId) {
+  await markLocalNotificationIdsRead([notificationId]);
+  if (String(notificationId || '').startsWith('hukamnama_')) {
+    return { updated: true, localOnly: true };
+  }
   return requestAuthenticatedDevice(
     () => `/notifications/${encodeURIComponent(notificationId)}/read`,
     {
@@ -422,6 +499,24 @@ export async function markNotificationRead(notificationId) {
 }
 
 export async function markAllNotificationsRead() {
+  try {
+    const rawCache = await AsyncStorage.getItem(NOTIFICATIONS_CACHE_KEY);
+    const parsed = rawCache ? JSON.parse(rawCache) : null;
+    if (Array.isArray(parsed?.items)) {
+      const ids = parsed.items.map(i => i?.id).filter(Boolean);
+      await markLocalNotificationIdsRead(ids);
+      await AsyncStorage.setItem(
+        NOTIFICATIONS_CACHE_KEY,
+        JSON.stringify({
+          ...parsed,
+          items: parsed.items.map(i => ({ ...i, is_read: true })),
+          unreadCount: 0,
+        }),
+      );
+    }
+  } catch {
+    // Non-fatal local read persistence guard
+  }
   return requestAuthenticatedDevice(() => '/notifications/read-all', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

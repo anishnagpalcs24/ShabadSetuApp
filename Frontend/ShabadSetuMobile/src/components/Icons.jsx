@@ -375,6 +375,14 @@ export const IconCalendar = ({ size = 18, color = '#24483D' }) => (
   </Svg>
 );
 
+export const IconBarChart = ({ size = 18, color = '#D6B364' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Rect x="4" y="13" width="3.5" height="7" rx="1.5" fill={color} />
+    <Rect x="10.25" y="8" width="3.5" height="12" rx="1.5" fill={color} />
+    <Rect x="16.5" y="4" width="3.5" height="16" rx="1.5" fill={color} />
+  </Svg>
+);
+
 export const IconBell = ({ size = 18, color = '#24483D' }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
     <Path

@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 
-import { IconArrowRight, IconPlay } from './Icons';
+import { IconArrowRight, IconPlay, Radio } from './Icons';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
 
 export const OFFICIAL_SGPC_LIVE_URL =
@@ -21,6 +21,12 @@ export const LiveKirtanCard = ({ colors }) => {
   const [error, setError] = useState(null);
 
   const isLightSurface = colors?.surface === '#FFFFFF';
+  const themeGold = isLightSurface
+    ? colors?.accent || '#9E7330'
+    : colors?.accentGold || '#D6B364';
+  const subtleGoldBorder = isLightSurface
+    ? 'rgba(158, 115, 48, 0.24)'
+    : 'rgba(214, 179, 100, 0.30)';
 
   const openOfficialBroadcast = async () => {
     if (opening) return;
@@ -48,7 +54,7 @@ export const LiveKirtanCard = ({ colors }) => {
         isLightSurface && styles.lightCardShadow,
         {
           backgroundColor: colors.surface,
-          borderColor: pressed ? colors.primary : colors.border,
+          borderColor: pressed ? themeGold : subtleGoldBorder,
           opacity: opening ? 0.78 : pressed ? 0.94 : 1,
         },
       ]}
@@ -68,7 +74,9 @@ export const LiveKirtanCard = ({ colors }) => {
           style={[
             styles.thumbWrap,
             {
-              borderColor: colors.border_2 || colors.border,
+              borderColor: isLightSurface
+                ? 'rgba(158, 115, 48, 0.32)'
+                : 'rgba(214, 179, 100, 0.38)',
               backgroundColor: colors.surface_2 || colors.surfaceHover,
             },
           ]}
@@ -82,7 +90,13 @@ export const LiveKirtanCard = ({ colors }) => {
         </View>
 
         <View style={styles.details}>
-          
+          <View
+            accessibilityLabel="Live broadcast"
+            style={styles.liveBadge}
+          >
+            <Radio size={12} color="#FFFFFF" />
+            <Text style={styles.liveBadgeText}>LIVE</Text>
+          </View>
 
           <Text
             numberOfLines={1}
@@ -103,12 +117,19 @@ export const LiveKirtanCard = ({ colors }) => {
           style={[
             styles.playActionBtn,
             {
-              backgroundColor: colors.iconBg || colors.surface_2,
-              borderColor: colors.iconBorder || colors.border_2,
+              backgroundColor: isLightSurface
+                ? colors.primary
+                : 'rgba(214, 179, 100, 0.15)',
+              borderColor: isLightSurface
+                ? colors.primaryHover || colors.primary
+                : 'rgba(214, 179, 100, 0.52)',
             },
           ]}
         >
-          <IconPlay size={15} color={colors.onPrimary} />
+          <IconPlay
+            size={15}
+            color={isLightSurface ? colors.onPrimary : themeGold}
+          />
         </View>
       </View>
 
@@ -127,12 +148,12 @@ export const LiveKirtanCard = ({ colors }) => {
         </Text>
 
         <View style={styles.listenLinkWrap}>
-          <Text style={[styles.listenLinkText, { color: colors.accentGold || colors.accent }]}>
+          <Text style={[styles.listenLinkText, { color: themeGold }]}>
             Listen Live
           </Text>
           <IconArrowRight
             size={14}
-            color={colors.accentGold || colors.accent}
+            color={themeGold}
           />
         </View>
       </View>
@@ -212,6 +233,26 @@ const styles = StyleSheet.create({
     borderRadius: RADII.full,
     borderWidth: StyleSheet.hairlineWidth,
     marginBottom: 1,
+  },
+
+  liveBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#E85D3F',
+    borderRadius: RADII.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginBottom: 2,
+  },
+
+  liveBadgeText: {
+    fontFamily: FONTS.uiBold,
+    fontSize: 10,
+    lineHeight: 12,
+    letterSpacing: 1.0,
+    color: '#FFFFFF',
   },
 
   liveDot: {

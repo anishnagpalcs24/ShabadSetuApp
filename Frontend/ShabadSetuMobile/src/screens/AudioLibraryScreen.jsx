@@ -60,6 +60,16 @@ export const AudioLibraryScreen = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Banis');
 
+  const darkGold = colors.accentGold || '#D6B364';
+  const themeAccent = isDark ? darkGold : colors.accent;
+  const primaryAccent = isDark ? darkGold : colors.primary;
+  const primaryFg = isDark ? colors.heroStart || '#06162E' : colors.onPrimary;
+  const subtleGoldBg = isDark ? 'rgba(214, 179, 100, 0.14)' : colors.accentSoft;
+  const subtleGoldBorder = isDark
+    ? 'rgba(214, 179, 100, 0.34)'
+    : 'transparent';
+  const cardBorder = isDark ? 'rgba(214, 179, 100, 0.26)' : colors.border;
+
   const categorizedBanis = useMemo(
     () =>
       (playlist || []).map((bani) => ({
@@ -118,11 +128,15 @@ export const AudioLibraryScreen = () => {
         <View
           style={[
             styles.eyebrow,
-            { backgroundColor: colors.accentSoft },
+            {
+              backgroundColor: subtleGoldBg,
+              borderColor: subtleGoldBorder,
+              borderWidth: isDark ? 1 : 0,
+            },
           ]}
         >
-          <IconHeadphones size={15} color={colors.accent} />
-          <Text style={[styles.eyebrowText, { color: colors.accent }]}>
+          <IconHeadphones size={15} color={themeAccent} />
+          <Text style={[styles.eyebrowText, { color: themeAccent }]}>
             ਆਡੀਓ ਪਾਠ · AUDIO PAATH
           </Text>
         </View>
@@ -164,25 +178,25 @@ export const AudioLibraryScreen = () => {
             !isDark && styles.lightCardShadow,
             {
               backgroundColor: colors.surface,
-              borderColor: colors.accent,
+              borderColor: themeAccent,
             },
           ]}
         >
           <View
             style={[
               styles.nowPlayingIcon,
-              { backgroundColor: colors.primary },
+              { backgroundColor: primaryAccent },
             ]}
           >
             {isPlaying ? (
-              <IconPause size={19} color={colors.onPrimary} />
+              <IconPause size={19} color={primaryFg} />
             ) : (
-              <IconPlay size={19} color={colors.onPrimary} />
+              <IconPlay size={19} color={primaryFg} />
             )}
           </View>
 
           <View style={styles.nowPlayingDetails}>
-            <Text style={[styles.activeLabel, { color: colors.accent }]}>
+            <Text style={[styles.activeLabel, { color: themeAccent }]}>
               {isPlaying ? 'NOW PLAYING' : 'PAUSED'}
             </Text>
             <Text
@@ -202,7 +216,7 @@ export const AudioLibraryScreen = () => {
             </Text>
           </View>
 
-          <IconHeadphones size={20} color={colors.accent} />
+          <IconHeadphones size={20} color={themeAccent} />
         </Pressable>
       )}
 
@@ -221,10 +235,14 @@ export const AudioLibraryScreen = () => {
           <View
             style={[
               styles.countBadge,
-              { backgroundColor: colors.accentSoft },
+              {
+                backgroundColor: subtleGoldBg,
+                borderColor: subtleGoldBorder,
+                borderWidth: isDark ? 1 : 0,
+              },
             ]}
           >
-            <Text style={[styles.countText, { color: colors.accent }]}>
+            <Text style={[styles.countText, { color: themeAccent }]}>
               {filteredBanis.length}
             </Text>
           </View>
@@ -236,12 +254,12 @@ export const AudioLibraryScreen = () => {
             styles.searchBar,
             !isDark && styles.lightCardShadow,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: isDark ? '#081C38' : colors.surface,
+              borderColor: cardBorder,
             },
           ]}
         >
-          <IconSearch size={18} color={colors.muted} />
+          <IconSearch size={18} color={isDark ? darkGold : colors.muted} />
 
           <TextInput
             value={searchQuery}
@@ -279,11 +297,15 @@ export const AudioLibraryScreen = () => {
                   styles.categoryButton,
                   {
                     backgroundColor: active
-                      ? colors.primary
+                      ? isDark
+                        ? 'rgba(214, 179, 100, 0.16)'
+                        : colors.primary
                       : colors.surface,
                     borderColor: active
-                      ? colors.primary
-                      : colors.border,
+                      ? isDark
+                        ? 'rgba(214, 179, 100, 0.56)'
+                        : colors.primary
+                      : cardBorder,
                   },
                 ]}
               >
@@ -292,7 +314,9 @@ export const AudioLibraryScreen = () => {
                     styles.categoryText,
                     {
                       color: active
-                        ? colors.onPrimary
+                        ? isDark
+                          ? darkGold
+                          : colors.onPrimary
                         : colors.textSecondary,
                     },
                   ]}
@@ -309,7 +333,11 @@ export const AudioLibraryScreen = () => {
       <View
         style={[
           styles.recordingsHeading,
-          { borderBottomColor: colors.borderSubtle },
+          {
+            borderBottomColor: isDark
+              ? 'rgba(214, 179, 100, 0.18)'
+              : colors.borderSubtle,
+          },
         ]}
       >
         <Text style={[styles.sectionTitle, { color: colors.heading }]}>
@@ -345,18 +373,14 @@ export const AudioLibraryScreen = () => {
           styles.trackCard,
           !isDark && styles.lightCardShadow,
           {
-            // Subtle background for active track
             backgroundColor: isActive
               ? colors.surfaceHover
               : pressed
                 ? colors.surfaceHover
                 : colors.surface,
-
-            // Thin accent border instead of a bright blue card
             borderColor: isActive
-              ? colors.accent
-              : colors.border,
-
+              ? themeAccent
+              : cardBorder,
             opacity: unavailable ? 0.55 : 1,
           },
         ]}
@@ -367,27 +391,39 @@ export const AudioLibraryScreen = () => {
             styles.playButton,
             {
               backgroundColor: isActive
-                ? colors.accent
-                : colors.primary,
+                ? primaryAccent
+                : isDark
+                  ? 'rgba(214, 179, 100, 0.14)'
+                  : colors.primary,
+              borderColor: isDark
+                ? 'rgba(214, 179, 100, 0.52)'
+                : 'transparent',
+              borderWidth: isDark ? 1 : 0,
             },
           ]}
         >
           {isTrackPlaying ? (
-            <IconPause size={19} color={colors.onPrimary} />
+            <IconPause
+              size={19}
+              color={isActive ? primaryFg : isDark ? darkGold : colors.onPrimary}
+            />
           ) : (
-            <IconPlay size={19} color={colors.onPrimary} />
+            <IconPlay
+              size={19}
+              color={isActive ? primaryFg : isDark ? darkGold : colors.onPrimary}
+            />
           )}
         </View>
 
         {/* Track Information */}
         <View style={styles.trackDetails}>
           <View style={styles.trackMetadata}>
-            <Text style={[styles.trackCategory, { color: colors.accent }]}>
+            <Text style={[styles.trackCategory, { color: themeAccent }]}>
               {item.category || item.categoryType}
             </Text>
 
             {isActive && (
-              <Text style={[styles.activeLabel, { color: colors.accent }]}>
+              <Text style={[styles.activeLabel, { color: themeAccent }]}>
                 {isTrackPlaying ? 'PLAYING' : 'PAUSED'}
               </Text>
             )}
@@ -408,7 +444,12 @@ export const AudioLibraryScreen = () => {
           </Text>
 
           {Boolean(item.author) && (
-            <Text style={[styles.authorText, { color: colors.accent }]}>
+            <Text
+              style={[
+                styles.authorText,
+                { color: isDark ? colors.textSecondary : colors.accent },
+              ]}
+            >
               {item.author}
             </Text>
           )}
@@ -424,9 +465,21 @@ export const AudioLibraryScreen = () => {
         </View>
 
         {/* Duration */}
-        <Text style={[styles.duration, { color: colors.muted }]}>
-          {formatAudioTime(item.duration_seconds)}
-        </Text>
+        <View
+          style={[
+            styles.durationPill,
+            {
+              backgroundColor: isDark ? '#081C38' : colors.surface_2,
+              borderColor: isDark
+                ? 'rgba(214, 179, 100, 0.24)'
+                : colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.duration, { color: colors.textSecondary }]}>
+            {formatAudioTime(item.duration_seconds)}
+          </Text>
+        </View>
       </Pressable>
     );
   };
@@ -443,6 +496,7 @@ export const AudioLibraryScreen = () => {
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={
           <EmptyState
+            icon={IconHeadphones}
             title="No audio recordings found"
             message="Try clearing your search or choosing All Banis."
             actionLabel="Show All Banis"
@@ -640,7 +694,7 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     marginBottom: SPACING.sm,
     borderWidth: 1,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.xl,
     gap: SPACING.md,
   },
 
@@ -694,11 +748,18 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
 
+  durationPill: {
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
+
   duration: {
     fontFamily: FONTS.uiMedium,
-    fontSize: 10,
-    alignSelf: 'flex-start',
-    marginTop: 3,
+    fontSize: 10.5,
   },
 });
 

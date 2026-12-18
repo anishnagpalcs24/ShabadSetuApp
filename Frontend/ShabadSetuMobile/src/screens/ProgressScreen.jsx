@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import {
@@ -36,6 +37,10 @@ import {
 import { FONTS, RADII, SPACING } from '../theme/tokens';
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const RING_SIZE = 58;
+const RING_STROKE = 4;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const MONTH_NAMES = [
   'January',
   'February',
@@ -202,7 +207,23 @@ export const ProgressScreen = ({ navigation }) => {
     );
   };
 
-  const progressFillWidth = `${Math.min(100, Math.max(0, stats.percentage))}%`;
+  const rawPct = Math.min(100, Math.max(0, Number(stats.percentage || 0)));
+  const ringArcPct = rawPct > 0 ? Math.max(3, rawPct) : 0;
+  const ringOffset = RING_CIRCUMFERENCE * (1 - ringArcPct / 100);
+  const progressFillWidth = `${ringArcPct}%`;
+  const displayPct =
+    rawPct > 0 && rawPct < 1
+      ? `${Number(rawPct.toFixed(1))}%`
+      : `${Math.round(rawPct)}%`;
+
+  const themeAccent = isDark ? colors.accentGold || '#D6B364' : colors.accent || '#9E7330';
+  const primaryBtnBg = isDark ? colors.accentGold || '#D6B364' : colors.primary;
+  const primaryBtnFg = isDark ? colors.heroStart || '#06162E' : '#FFFFFF';
+  const cardBorder = isDark
+    ? 'rgba(214, 179, 100, 0.28)'
+    : 'rgba(158, 115, 48, 0.22)';
+  const recessedBg = isDark ? '#081C38' : colors.surface_2;
+  const lightElevation = !isDark ? styles.lightElevation : null;
 
   return (
     <SafeAreaView
@@ -217,66 +238,134 @@ export const ProgressScreen = ({ navigation }) => {
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            lightElevation,
+            { backgroundColor: colors.surface, borderColor: cardBorder },
           ]}
         >
           <View style={styles.overviewHeader}>
             <View style={styles.overviewTitleWrap}>
-              <Text style={[styles.eyebrow, { color: colors.accentGold }]}>
-                SEHAJ PAATH TRACKER
-              </Text>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>
+              <View style={styles.eyebrowRow}>
+                <Text style={[styles.eyebrow, { color: themeAccent }]}>
+                  SEHAJ PAATH TRACKER
+                </Text>
+                <View
+                  style={[styles.eyebrowAccentBar, { backgroundColor: themeAccent }]}
+                />
+              </View>
+              <Text style={[styles.cardTitle, { color: colors.heading || colors.text }]}>
                 Sri Guru Granth Sahib Ji
               </Text>
             </View>
-            {stats.isCompleted ? (
-              <View
+
+            <View style={styles.ringWrap}>
+              <Svg width={RING_SIZE} height={RING_SIZE}>
+                <Circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  stroke={
+                    isDark
+                      ? 'rgba(255, 255, 255, 0.12)'
+                      : 'rgba(158, 115, 48, 0.18)'
+                  }
+                  strokeWidth={RING_STROKE}
+                  fill="none"
+                />
+                <Circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  stroke={stats.isCompleted ? colors.success : themeAccent}
+                  strokeWidth={RING_STROKE}
+                  strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+                  strokeDashoffset={ringOffset}
+                  strokeLinecap="round"
+                  fill="none"
+                  rotation="-90"
+                  origin={`${RING_SIZE / 2}, ${RING_SIZE / 2}`}
+                />
+              </Svg>
+              <Text
                 style={[
-                  styles.statusBadge,
+                  styles.ringPercentText,
                   {
-                    backgroundColor: colors.accentGoldSoft,
-                    borderColor: colors.accentGold,
+                    color: colors.heading || colors.text,
+                    fontSize: displayPct.length >= 4 ? 11 : 12.5,
                   },
                 ]}
               >
-                <Text style={[styles.statusBadgeText, { color: colors.accentGold }]}>
-                  SAMPOORAN
-                </Text>
-              </View>
-            ) : stats.completedPaaths > 0 ? (
-              <View
-                style={[
-                  styles.statusBadge,
-                  {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.accentBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.statusBadgeText, { color: colors.accent }]}>
-                  {stats.completedPaaths} COMPLETED
-                </Text>
-              </View>
-            ) : null}
+                {displayPct}
+              </Text>
+            </View>
           </View>
 
+          {(stats.isCompleted || stats.completedPaaths > 0) && (
+            <View style={styles.badgeRow}>
+              {stats.isCompleted ? (
+                <View
+                  style={[
+                    styles.statusBadge,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(214, 179, 100, 0.16)'
+                        : colors.accentGoldSoft,
+                      borderColor: themeAccent,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.statusBadgeText, { color: themeAccent }]}>
+                    SAMPOORAN
+                  </Text>
+                </View>
+              ) : null}
+              {stats.completedPaaths > 0 ? (
+                <View
+                  style={[
+                    styles.statusBadge,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(52, 198, 154, 0.14)'
+                        : colors.primaryLight,
+                      borderColor: isDark
+                        ? 'rgba(52, 198, 154, 0.36)'
+                        : colors.primary,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusBadgeText,
+                      { color: isDark ? colors.success : colors.primary },
+                    ]}
+                  >
+                    {stats.completedPaaths} COMPLETED
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+
           <View style={styles.progressCountRow}>
-            <Text style={[styles.progressBigCount, { color: colors.text }]}>
+            <Text style={[styles.progressBigCount, { color: colors.heading || colors.text }]}>
               {stats.completedCount.toLocaleString()}
-              <Text style={[styles.progressTotalText, { color: colors.muted }]}>
+              <Text style={[styles.progressTotalText, { color: colors.textSecondary }]}>
                 {' '}
                 / {TOTAL_ANGS.toLocaleString()} Angs
               </Text>
             </Text>
-            <Text style={[styles.progressPercent, { color: colors.accent }]}>
-              {stats.percentage}%
+            <Text style={[styles.progressPercent, { color: themeAccent }]}>
+              {displayPct}
             </Text>
           </View>
 
           <View
             style={[
               styles.progressTrack,
-              { backgroundColor: isDark ? colors.surface_2 : colors.border },
+              {
+                backgroundColor: isDark
+                  ? 'rgba(255, 255, 255, 0.12)'
+                  : colors.surface_2,
+              },
             ]}
           >
             <View
@@ -285,8 +374,8 @@ export const ProgressScreen = ({ navigation }) => {
                 {
                   width: progressFillWidth,
                   backgroundColor: stats.isCompleted
-                    ? colors.accentGold
-                    : colors.accent,
+                    ? colors.success
+                    : themeAccent,
                 },
               ]}
             />
@@ -297,15 +386,17 @@ export const ProgressScreen = ({ navigation }) => {
               style={[
                 styles.statTile,
                 {
-                  backgroundColor: colors.surface_2,
-                  borderColor: colors.border,
+                  backgroundColor: recessedBg,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.18)'
+                    : colors.border,
                 },
               ]}
             >
-              <Text style={[styles.statValue, { color: colors.text }]}>
+              <Text style={[styles.statValue, { color: colors.heading || colors.text }]}>
                 {stats.remainingCount.toLocaleString()}
               </Text>
-              <Text style={[styles.statLabel, { color: colors.muted }]}>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
                 Remaining
               </Text>
             </View>
@@ -313,15 +404,17 @@ export const ProgressScreen = ({ navigation }) => {
               style={[
                 styles.statTile,
                 {
-                  backgroundColor: colors.surface_2,
-                  borderColor: colors.border,
+                  backgroundColor: recessedBg,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.18)'
+                    : colors.border,
                 },
               ]}
             >
-              <Text style={[styles.statValue, { color: colors.text }]}>
+              <Text style={[styles.statValue, { color: colors.heading || colors.text }]}>
                 {stats.daysActive}
               </Text>
-              <Text style={[styles.statLabel, { color: colors.muted }]}>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
                 Days Read
               </Text>
             </View>
@@ -329,15 +422,17 @@ export const ProgressScreen = ({ navigation }) => {
               style={[
                 styles.statTile,
                 {
-                  backgroundColor: colors.surface_2,
-                  borderColor: colors.border,
+                  backgroundColor: recessedBg,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.28)'
+                    : colors.border,
                 },
               ]}
             >
-              <Text style={[styles.statValue, { color: colors.accent }]}>
+              <Text style={[styles.statValue, { color: themeAccent }]}>
                 {stats.isCompleted ? 'Done' : stats.nextUnreadAng}
               </Text>
-              <Text style={[styles.statLabel, { color: colors.muted }]}>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
                 Next Ang
               </Text>
             </View>
@@ -346,35 +441,43 @@ export const ProgressScreen = ({ navigation }) => {
           <View style={styles.actionRow}>
             <Pressable
               onPress={handlePrimaryRead}
-              style={[
+              style={({ pressed }) => [
                 styles.primaryButton,
-                { backgroundColor: colors.primary },
+                {
+                  backgroundColor: primaryBtnBg,
+                  opacity: pressed ? 0.88 : 1,
+                },
               ]}
             >
-              <IconBookOpen size={17} color="#FFFFFF" />
-              <Text style={styles.primaryButtonText}>
+              <IconBookOpen size={17} color={primaryBtnFg} />
+              <Text style={[styles.primaryButtonText, { color: primaryBtnFg }]}>
                 {stats.isCompleted
                   ? 'Review Ang 1'
                   : stats.hasStarted
                     ? `Continue Ang ${stats.nextUnreadAng}`
                     : 'Start Sehaj Paath'}
               </Text>
-              <IconArrowRight size={16} color="#FFFFFF" />
+              <IconArrowRight size={16} color={primaryBtnFg} />
             </Pressable>
 
             {!stats.isCompleted ? (
               <Pressable
                 onPress={() => handleMarkAng(stats.nextUnreadAng, true)}
-                style={[
+                style={({ pressed }) => [
                   styles.secondaryButton,
                   {
-                    backgroundColor: colors.surface_2,
-                    borderColor: colors.accentBorder,
+                    backgroundColor: isDark
+                      ? 'rgba(214, 179, 100, 0.12)'
+                      : colors.surface_2,
+                    borderColor: isDark
+                      ? 'rgba(214, 179, 100, 0.42)'
+                      : colors.accentBorder,
+                    opacity: pressed ? 0.86 : 1,
                   },
                 ]}
               >
-                <IconCheck size={16} color={colors.accent} />
-                <Text style={[styles.secondaryButtonText, { color: colors.accent }]}>
+                <IconCheck size={16} color={themeAccent} />
+                <Text style={[styles.secondaryButtonText, { color: themeAccent }]}>
                   Mark Ang {stats.nextUnreadAng} Complete
                 </Text>
               </Pressable>
@@ -386,10 +489,11 @@ export const ProgressScreen = ({ navigation }) => {
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            lightElevation,
+            { backgroundColor: colors.surface, borderColor: cardBorder },
           ]}
         >
-          <Text style={[styles.sectionHeading, { color: colors.text }]}>
+          <Text style={[styles.sectionHeading, { color: colors.heading || colors.text }]}>
             Jump or Mark Any Ang
           </Text>
           <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
@@ -411,18 +515,23 @@ export const ProgressScreen = ({ navigation }) => {
                 styles.angInput,
                 {
                   color: colors.text,
-                  backgroundColor: colors.surface_2,
-                  borderColor: colors.border,
+                  backgroundColor: recessedBg,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.24)'
+                    : colors.border,
                 },
               ]}
             />
             <Pressable
               onPress={handleCustomAngOpen}
-              style={[
+              style={({ pressed }) => [
                 styles.smallBtn,
                 {
-                  backgroundColor: colors.surface_2,
-                  borderColor: colors.border,
+                  backgroundColor: recessedBg,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.28)'
+                    : colors.border,
+                  opacity: pressed ? 0.85 : 1,
                 },
               ]}
             >
@@ -432,23 +541,28 @@ export const ProgressScreen = ({ navigation }) => {
             </Pressable>
             <Pressable
               onPress={handleCustomAngToggle}
-              style={[
+              style={({ pressed }) => [
                 styles.smallBtn,
                 {
-                  backgroundColor: colors.accentSoft,
-                  borderColor: colors.accentBorder,
+                  backgroundColor: isDark
+                    ? 'rgba(214, 179, 100, 0.14)'
+                    : colors.accentSoft,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.44)'
+                    : colors.accentBorder,
+                  opacity: pressed ? 0.85 : 1,
                 },
               ]}
             >
-              <IconCheck size={15} color={colors.accent} />
-              <Text style={[styles.smallBtnText, { color: colors.accent }]}>
+              <IconCheck size={15} color={themeAccent} />
+              <Text style={[styles.smallBtnText, { color: themeAccent }]}>
                 Toggle
               </Text>
             </Pressable>
           </View>
 
           {feedback ? (
-            <Text style={[styles.feedbackText, { color: colors.accentGold }]}>
+            <Text style={[styles.feedbackText, { color: themeAccent }]}>
               {feedback}
             </Text>
           ) : null}
@@ -458,13 +572,14 @@ export const ProgressScreen = ({ navigation }) => {
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            lightElevation,
+            { backgroundColor: colors.surface, borderColor: cardBorder },
           ]}
         >
           <View style={styles.calendarTopRow}>
             <View style={styles.calendarTitleRow}>
-              <IconCalendar size={18} color={colors.accent} />
-              <Text style={[styles.sectionHeading, { color: colors.text }]}>
+              <IconCalendar size={18} color={themeAccent} />
+              <Text style={[styles.sectionHeading, { color: colors.heading || colors.text }]}>
                 {MONTH_NAMES[viewMonth.month]} {viewMonth.year}
               </Text>
             </View>
@@ -475,8 +590,10 @@ export const ProgressScreen = ({ navigation }) => {
                 style={[
                   styles.monthNavBtn,
                   {
-                    backgroundColor: colors.surface_2,
-                    borderColor: colors.border,
+                    backgroundColor: recessedBg,
+                    borderColor: isDark
+                      ? 'rgba(214, 179, 100, 0.24)'
+                      : colors.border,
                   },
                 ]}
               >
@@ -488,8 +605,10 @@ export const ProgressScreen = ({ navigation }) => {
                 style={[
                   styles.monthNavBtn,
                   {
-                    backgroundColor: colors.surface_2,
-                    borderColor: colors.border,
+                    backgroundColor: recessedBg,
+                    borderColor: isDark
+                      ? 'rgba(214, 179, 100, 0.24)'
+                      : colors.border,
                   },
                 ]}
               >
@@ -525,12 +644,18 @@ export const ProgressScreen = ({ navigation }) => {
                   style={[
                     styles.dayCell,
                     count > 0 && {
-                      backgroundColor: colors.accentSoft,
-                      borderColor: colors.accentBorder,
+                      backgroundColor: isDark
+                        ? 'rgba(52, 198, 154, 0.12)'
+                        : colors.primaryLight,
+                      borderColor: isDark
+                        ? 'rgba(52, 198, 154, 0.30)'
+                        : 'rgba(30, 70, 57, 0.20)',
                     },
                     isSelected && {
-                      borderColor: colors.accentGold,
-                      backgroundColor: colors.accentGoldSoft,
+                      borderColor: themeAccent,
+                      backgroundColor: isDark
+                        ? 'rgba(214, 179, 100, 0.16)'
+                        : colors.accentSoft,
                     },
                   ]}
                 >
@@ -539,11 +664,13 @@ export const ProgressScreen = ({ navigation }) => {
                       styles.dayText,
                       {
                         color: isSelected
-                          ? colors.accentGold
+                          ? themeAccent
                           : count > 0
-                            ? colors.accent
+                            ? isDark
+                              ? colors.success
+                              : colors.primary
                             : isToday
-                              ? colors.text
+                              ? colors.heading || colors.text
                               : colors.textSecondary,
                       },
                     ]}
@@ -567,12 +694,14 @@ export const ProgressScreen = ({ navigation }) => {
             style={[
               styles.selectedDayPanel,
               {
-                backgroundColor: colors.surface_2,
-                borderColor: colors.border,
+                backgroundColor: recessedBg,
+                borderColor: isDark
+                  ? 'rgba(214, 179, 100, 0.18)'
+                  : colors.border,
               },
             ]}
           >
-            <Text style={[styles.selectedDayTitle, { color: colors.text }]}>
+            <Text style={[styles.selectedDayTitle, { color: colors.heading || colors.text }]}>
               {selectedDateKey === todayKey ? 'Today' : selectedDateKey} ·{' '}
               {selectedDayAngs.length}{' '}
               {selectedDayAngs.length === 1 ? 'Ang' : 'Angs'}
@@ -591,11 +720,13 @@ export const ProgressScreen = ({ navigation }) => {
                       styles.angChip,
                       {
                         backgroundColor: colors.surface,
-                        borderColor: colors.accentBorder,
+                        borderColor: isDark
+                          ? 'rgba(214, 179, 100, 0.42)'
+                          : colors.accentBorder,
                       },
                     ]}
                   >
-                    <Text style={[styles.angChipText, { color: colors.accent }]}>
+                    <Text style={[styles.angChipText, { color: themeAccent }]}>
                       Ang {ang}
                     </Text>
                   </Pressable>
@@ -610,10 +741,11 @@ export const ProgressScreen = ({ navigation }) => {
           <View
             style={[
               styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              lightElevation,
+              { backgroundColor: colors.surface, borderColor: cardBorder },
             ]}
           >
-            <Text style={[styles.sectionHeading, { color: colors.text }]}>
+            <Text style={[styles.sectionHeading, { color: colors.heading || colors.text }]}>
               Recent Daily History
             </Text>
             {recentLogDates.map((dateKey) => {
@@ -621,7 +753,14 @@ export const ProgressScreen = ({ navigation }) => {
               return (
                 <View
                   key={dateKey}
-                  style={[styles.historyRow, { borderBottomColor: colors.border }]}
+                  style={[
+                    styles.historyRow,
+                    {
+                      borderBottomColor: isDark
+                        ? 'rgba(214, 179, 100, 0.14)'
+                        : colors.borderSubtle || colors.border,
+                    },
+                  ]}
                 >
                   <Text style={[styles.historyDate, { color: colors.text }]}>
                     {dateKey}
@@ -641,23 +780,24 @@ export const ProgressScreen = ({ navigation }) => {
         {stats.hasStarted ? (
           <Pressable
             onPress={handleConfirmReset}
-            style={[
+            style={({ pressed }) => [
               styles.resetButton,
               {
                 backgroundColor: colors.surface,
-                borderColor: colors.border,
+                borderColor: cardBorder,
+                opacity: pressed ? 0.85 : 1,
               },
             ]}
           >
             {stats.isCompleted ? (
-              <IconRefresh size={16} color={colors.accent} />
+              <IconRefresh size={16} color={themeAccent} />
             ) : (
               <IconTrash size={16} color={colors.muted} />
             )}
             <Text
               style={[
                 styles.resetButtonText,
-                { color: stats.isCompleted ? colors.accent : colors.textSecondary },
+                { color: stats.isCompleted ? themeAccent : colors.textSecondary },
               ]}
             >
               {stats.isCompleted
@@ -680,24 +820,57 @@ const styles = StyleSheet.create({
   },
   card: {
     borderWidth: 1,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.xl,
     padding: SPACING.base,
     gap: SPACING.md,
   },
+  lightElevation: {
+    elevation: 2,
+    shadowColor: '#162D24',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
   overviewHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.sm,
   },
   overviewTitleWrap: {
     flex: 1,
-    gap: 2,
+    gap: 4,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   eyebrow: {
     fontFamily: FONTS.uiSemiBold,
     fontSize: 11,
-    letterSpacing: 0.9,
+    letterSpacing: 1.1,
+  },
+  eyebrowAccentBar: {
+    width: 22,
+    height: 2,
+    borderRadius: RADII.full,
+    opacity: 0.85,
+  },
+  ringWrap: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringPercentText: {
+    position: 'absolute',
+    fontFamily: FONTS.uiBold,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.xs,
   },
   cardTitle: {
     fontFamily: FONTS.editorialSemiBold,

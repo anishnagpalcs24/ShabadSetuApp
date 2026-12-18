@@ -14,6 +14,7 @@ import { FONTS, RADII, SPACING } from '../theme/tokens';
 export const VerseRow = ({
   verse,
   isSearchMatch = false,
+  onlyScriptLanguage = null,
   onDismissHighlight,
   onDoubleTap,
 }) => {
@@ -44,6 +45,20 @@ export const VerseRow = ({
     }
   };
 
+  const effectiveShowGurbani = onlyScriptLanguage
+    ? onlyScriptLanguage === 'punjabi'
+    : showGurbani;
+  const effectivePunjlish = onlyScriptLanguage
+    ? onlyScriptLanguage === 'english'
+    : punjlish;
+  const effectiveHindi = onlyScriptLanguage
+    ? onlyScriptLanguage === 'hindi'
+    : hindiTransliteration;
+  const effectiveEnglishTranslation = onlyScriptLanguage
+    ? false
+    : englishTranslation;
+  const effectivePunjabiTeeka = onlyScriptLanguage ? false : punjabiTeeka;
+
   const gurmukhiText = formatGurmukhiLine(verse, larivaar);
   const {
     englishColor,
@@ -53,14 +68,23 @@ export const VerseRow = ({
     englishAlone,
     hindiAlone,
   } = getStandaloneTransliterationDisplay({
-    showGurbani,
-    punjlish,
-    hindiTransliteration,
+    showGurbani: effectiveShowGurbani,
+    punjlish: effectivePunjlish,
+    hindiTransliteration: effectiveHindi,
     gurbaniFontSize,
     punjlishFontSize,
     hindiTransliterationFontSize,
     colors,
   });
+
+  const highlightBadgeText =
+    onlyScriptLanguage === 'hindi'
+      ? '✦ चयनित पंक्ति'
+      : onlyScriptLanguage === 'english'
+      ? '✦ Selected Verse'
+      : onlyScriptLanguage === 'punjabi'
+      ? '✦ ਖੋਜਿਆ ਤੁਕ'
+      : '✦ ਖੋਜਿਆ ਤੁਕ • Selected Verse';
 
   return (
     <Pressable
@@ -91,7 +115,7 @@ export const VerseRow = ({
             ]}
           >
             <Text style={[styles.highlightPillText, { color: colors.accent }]}>
-              ✦ ਖੋਜਿਆ ਤੁਕ • Selected Verse
+              {highlightBadgeText}
             </Text>
             {Boolean(onDismissHighlight) && (
               <Pressable
@@ -108,7 +132,7 @@ export const VerseRow = ({
         </View>
       )}
 
-      {showGurbani && (
+      {effectiveShowGurbani && (
         <Text
           style={[
             styles.gurmukhi,
@@ -124,7 +148,7 @@ export const VerseRow = ({
         </Text>
       )}
 
-      {Boolean(punjlish) && Boolean(verse.transliteration) && (
+      {Boolean(effectivePunjlish) && Boolean(verse.transliteration) && (
         <Text
           style={[
             styles.transliteration,
@@ -141,7 +165,7 @@ export const VerseRow = ({
         </Text>
       )}
 
-      {Boolean(hindiTransliteration) && Boolean(verse.hindiTransliteration) && (
+      {Boolean(effectiveHindi) && Boolean(verse.hindiTransliteration) && (
         <Text
           style={[
             styles.hindiTranslit,
@@ -158,13 +182,13 @@ export const VerseRow = ({
         </Text>
       )}
 
-      {Boolean(englishTranslation) && Boolean(verse.translation) && (
+      {Boolean(effectiveEnglishTranslation) && Boolean(verse.translation) && (
         <Text style={[styles.translation, { color: colors.text }]}>
           {verse.translation}
         </Text>
       )}
 
-      {Boolean(punjabiTeeka) && Boolean(verse.teeka) && (
+      {Boolean(effectivePunjabiTeeka) && Boolean(verse.teeka) && (
         <Text style={[styles.teeka, { color: colors.teeka }]}>
           {verse.teeka}
         </Text>

@@ -21,14 +21,14 @@ const STORAGE_KEY = 'shabadsetu_guest_prefs';
 export const PREFERENCES_STORAGE_KEY = STORAGE_KEY;
 
 export const DEFAULT_PREFS = {
-  theme: 'dark', // 'light' | 'dark' | 'system'
+  theme: 'light', // 'light' | 'dark' | 'system'
   fontSize: 'medium',
   showGurbani: true,
   larivaar: false,
-  englishTranslation: true,
-  punjabiTeeka: true,
+  englishTranslation: false,
+  punjabiTeeka: false,
   punjlish: false,
-  hindiTransliteration: false,
+  hindiTransliteration: true,
   punjlishFontSize: 'aPlus',
   hindiTransliterationFontSize: 'aPlus',
   amritvelaMode: false,

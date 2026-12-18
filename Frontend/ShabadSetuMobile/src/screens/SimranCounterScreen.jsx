@@ -1,16 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
+  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { IconCheck } from '../components/Icons';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
+
+const RING_SIZE = 236;
+const RING_STROKE = 5;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 
 const getLocalDateKey = (date = new Date()) => {
   const year = date.getFullYear();
@@ -34,6 +44,10 @@ export const SimranCounterScreen = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const writeLock = useRef(false);
+  const tapScale = useRef(new Animated.Value(1)).current;
+  const burstAnim = useRef(new Animated.Value(0)).current;
+  const goalBadgeAnim = useRef(new Animated.Value(0)).current;
+  const wasGoalReachedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -88,11 +102,36 @@ export const SimranCounterScreen = () => {
     }
   };
 
+  const triggerTapPulse = () => {
+    tapScale.setValue(0.95);
+    Animated.spring(tapScale, {
+      toValue: 1,
+      friction: 5,
+      tension: 180,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const triggerGoalCelebration = () => {
+    burstAnim.setValue(0);
+    Animated.timing(burstAnim, {
+      toValue: 1,
+      duration: 950,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  };
+
   const increment = () => {
     if (loading || saving) return;
+    triggerTapPulse();
     const today = getLocalDateKey();
     const count = counter.date === today ? counter.count : 0;
-    return saveCounter({ ...counter, date: today, count: count + 1 });
+    const nextCount = count + 1;
+    if (count < counter.goal && nextCount >= counter.goal) {
+      triggerGoalCelebration();
+    }
+    return saveCounter({ ...counter, date: today, count: nextCount });
   };
 
   const reset = () => {
@@ -111,40 +150,73 @@ export const SimranCounterScreen = () => {
     counter.date === getLocalDateKey() ? counter.count : 0;
   const progress = Math.min(100, (todayCount / counter.goal) * 100);
   const goalReached = todayCount >= counter.goal;
+  const ringOffset = RING_CIRCUMFERENCE * (1 - progress / 100);
 
+  useEffect(() => {
+    if (goalReached && !wasGoalReachedRef.current && !loading) {
+      goalBadgeAnim.setValue(0);
+      Animated.spring(goalBadgeAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 140,
+        useNativeDriver: true,
+      }).start();
+    } else if (goalReached && loading) {
+      goalBadgeAnim.setValue(1);
+    } else if (!goalReached) {
+      goalBadgeAnim.setValue(0);
+    }
+    wasGoalReachedRef.current = goalReached;
+  }, [goalBadgeAnim, goalReached, loading]);
+
+  const darkGold = colors.accentGold || '#D6B364';
   const themePalette = isDark
     ? {
-        eyebrowBg: colors.accentSoft,
-        eyebrowBorder: colors.accentBorder,
-        eyebrowText: colors.accent,
-        outerRingBg: colors.surface_2,
-        outerRingBorder: colors.border_2,
-        innerRingBg: colors.background,
-        innerRingBorder: goalReached ? colors.success : colors.accent,
-        mantraColor: colors.accent,
-        goalPanelBg: colors.surface_2,
-        goalPanelBorder: colors.border,
-        goalValueColor: goalReached ? colors.success : colors.accent,
-        trackBg: colors.borderSubtle,
-        fillBg: goalReached ? colors.success : colors.accent,
-        pillBg: colors.surface,
-        pillBorder: colors.border,
-        pillActiveBg: colors.iconBgPrimary,
-        pillActiveBorder: colors.accent,
-        ctaBg: colors.iconBgPrimary,
-        ctaBorder: colors.accentBorder,
+        cardBorder: 'rgba(214, 179, 100, 0.28)',
+        eyebrowBg: 'rgba(214, 179, 100, 0.12)',
+        eyebrowBorder: 'rgba(214, 179, 100, 0.34)',
+        eyebrowText: darkGold,
+        ringTrack: 'rgba(255, 255, 255, 0.10)',
+        ringProgress: goalReached ? colors.success : darkGold,
+        innerRingBg: '#071B37',
+        innerRingBorder: goalReached
+          ? 'rgba(52, 198, 154, 0.50)'
+          : 'rgba(214, 179, 100, 0.32)',
+        mantraColor: darkGold,
+        goalPanelBg: '#081C38',
+        goalPanelBorder: goalReached
+          ? 'rgba(52, 198, 154, 0.36)'
+          : 'rgba(214, 179, 100, 0.22)',
+        goalValueColor: goalReached ? colors.success : darkGold,
+        trackBg: 'rgba(255, 255, 255, 0.10)',
+        fillBg: goalReached ? colors.success : darkGold,
+        pillBg: '#0B2343',
+        pillBorder: 'rgba(214, 179, 100, 0.22)',
+        pillActiveBg: darkGold,
+        pillActiveBorder: darkGold,
+        pillActiveText: colors.heroStart || '#06162E',
+        ctaBg: darkGold,
+        ctaBorder: darkGold,
+        ctaText: colors.heroStart || '#06162E',
+        burstPrimary: colors.success || '#34C69A',
+        burstSecondary: darkGold,
       }
     : {
+        cardBorder: 'rgba(158, 115, 48, 0.22)',
         eyebrowBg: colors.primaryLight,
         eyebrowBorder: 'rgba(30, 70, 57, 0.18)',
         eyebrowText: colors.primary,
-        outerRingBg: colors.primaryLight,
-        outerRingBorder: 'rgba(30, 70, 57, 0.20)',
+        ringTrack: 'rgba(30, 70, 57, 0.12)',
+        ringProgress: goalReached ? colors.success : colors.primary,
         innerRingBg: colors.surfaceElevated,
-        innerRingBorder: goalReached ? colors.success : colors.primary,
+        innerRingBorder: goalReached
+          ? 'rgba(38, 115, 75, 0.45)'
+          : 'rgba(30, 70, 57, 0.24)',
         mantraColor: colors.primary,
         goalPanelBg: '#F4F8F6',
-        goalPanelBorder: 'rgba(30, 70, 57, 0.14)',
+        goalPanelBorder: goalReached
+          ? 'rgba(38, 115, 75, 0.32)'
+          : 'rgba(30, 70, 57, 0.14)',
         goalValueColor: goalReached ? colors.success : colors.primary,
         trackBg: '#DCE8E2',
         fillBg: goalReached ? colors.success : colors.primary,
@@ -152,9 +224,30 @@ export const SimranCounterScreen = () => {
         pillBorder: colors.border,
         pillActiveBg: colors.primary,
         pillActiveBorder: colors.primaryHover,
+        pillActiveText: colors.onPrimary,
         ctaBg: colors.primary,
         ctaBorder: colors.primaryHover,
+        ctaText: colors.onPrimary,
+        burstPrimary: colors.success || '#26734B',
+        burstSecondary: colors.accent || '#9E7330',
       };
+
+  const halo1Scale = burstAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.38],
+  });
+  const halo1Opacity = burstAnim.interpolate({
+    inputRange: [0, 0.15, 1],
+    outputRange: [0, 0.65, 0],
+  });
+  const halo2Scale = burstAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.24],
+  });
+  const halo2Opacity = burstAnim.interpolate({
+    inputRange: [0, 0.12, 1],
+    outputRange: [0, 0.72, 0],
+  });
 
   return (
     <SafeAreaView
@@ -168,7 +261,8 @@ export const SimranCounterScreen = () => {
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            !isDark && styles.lightElevation,
+            { backgroundColor: colors.surface, borderColor: themePalette.cardBorder },
           ]}
         >
           <View
@@ -193,40 +287,177 @@ export const SimranCounterScreen = () => {
             and starts fresh each local day.
           </Text>
 
-          <View
-            style={[
-              styles.counterOuterRing,
-              {
-                backgroundColor: themePalette.outerRingBg,
-                borderColor: themePalette.outerRingBorder,
-              },
-            ]}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tap counter circle for Waheguru repetition"
-              disabled={loading || saving}
-              onPress={increment}
-              style={({ pressed }) => [
-                styles.counterCircle,
+          <View style={styles.ringStage}>
+            {/* Expanding halo pulse rings on goal completion */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.celebrationHalo,
                 {
-                  borderColor: themePalette.innerRingBorder,
-                  backgroundColor: themePalette.innerRingBg,
-                  opacity: pressed ? 0.9 : 1,
+                  borderColor: themePalette.burstPrimary,
+                  opacity: halo1Opacity,
+                  transform: [{ scale: halo1Scale }],
+                },
+              ]}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.celebrationHalo,
+                {
+                  borderColor: themePalette.burstSecondary,
+                  opacity: halo2Opacity,
+                  transform: [{ scale: halo2Scale }],
+                },
+              ]}
+            />
+
+            {/* Radial gold & emerald shimmer particles on goal completion */}
+            {SPARK_ANGLES.map((deg, idx) => {
+              const rad = (deg * Math.PI) / 180;
+              const endX = Math.cos(rad) * 144;
+              const endY = Math.sin(rad) * 144;
+              const startX = Math.cos(rad) * 106;
+              const startY = Math.sin(rad) * 106;
+              const tx = burstAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [startX, endX],
+              });
+              const ty = burstAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [startY, endY],
+              });
+              const sOpacity = burstAnim.interpolate({
+                inputRange: [0, 0.2, 0.85, 1],
+                outputRange: [0, 1, 0.7, 0],
+              });
+              const sScale = burstAnim.interpolate({
+                inputRange: [0, 0.35, 1],
+                outputRange: [0.4, 1.25, 0.35],
+              });
+              return (
+                <Animated.View
+                  key={deg}
+                  pointerEvents="none"
+                  style={[
+                    styles.sparkDot,
+                    {
+                      backgroundColor:
+                        idx % 2 === 0
+                          ? themePalette.burstSecondary
+                          : themePalette.burstPrimary,
+                      opacity: sOpacity,
+                      transform: [
+                        { translateX: tx },
+                        { translateY: ty },
+                        { scale: sScale },
+                      ],
+                    },
+                  ]}
+                />
+              );
+            })}
+
+            <Animated.View
+              style={[
+                styles.counterRingContainer,
+                { transform: [{ scale: tapScale }] },
+              ]}
+            >
+              <Svg
+                width={RING_SIZE}
+                height={RING_SIZE}
+                style={StyleSheet.absoluteFill}
+              >
+                <Circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  stroke={themePalette.ringTrack}
+                  strokeWidth={RING_STROKE}
+                  fill="none"
+                />
+                <Circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  stroke={themePalette.ringProgress}
+                  strokeWidth={RING_STROKE}
+                  strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+                  strokeDashoffset={ringOffset}
+                  strokeLinecap="round"
+                  fill="none"
+                  rotation="-90"
+                  origin={`${RING_SIZE / 2}, ${RING_SIZE / 2}`}
+                />
+              </Svg>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tap counter circle for Waheguru repetition"
+                disabled={loading || saving}
+                onPress={increment}
+                style={({ pressed }) => [
+                  styles.counterCircle,
+                  {
+                    borderColor: themePalette.innerRingBorder,
+                    backgroundColor: themePalette.innerRingBg,
+                    opacity: pressed ? 0.92 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.mantra, { color: themePalette.mantraColor }]}
+                >
+                  ਵਾਹਿਗੁਰੂ
+                </Text>
+                <Text style={[styles.count, { color: colors.text }]}>
+                  {loading ? '—' : todayCount}
+                </Text>
+                <Text style={[styles.countLabel, { color: colors.textSecondary }]}>
+                  repetitions today
+                </Text>
+              </Pressable>
+            </Animated.View>
+          </View>
+
+          {goalReached ? (
+            <Animated.View
+              style={[
+                styles.goalCompleteBanner,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(52, 198, 154, 0.14)'
+                    : 'rgba(38, 115, 75, 0.10)',
+                  borderColor: isDark
+                    ? 'rgba(52, 198, 154, 0.36)'
+                    : 'rgba(38, 115, 75, 0.28)',
+                  opacity: goalBadgeAnim,
+                  transform: [
+                    {
+                      scale: goalBadgeAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.9, 1],
+                      }),
+                    },
+                  ],
                 },
               ]}
             >
-              <Text style={[styles.mantra, { color: themePalette.mantraColor }]}>
-                ਵਾਹਿਗੁਰੂ
+              <IconCheck
+                size={15}
+                color={colors.success || themePalette.goalValueColor}
+              />
+              <Text
+                style={[
+                  styles.goalCompleteText,
+                  { color: colors.success || themePalette.goalValueColor },
+                ]}
+              >
+                Daily Goal Complete · ਸਤਿਨਾਮੁ ਵਾਹਿਗੁਰੂ
               </Text>
-              <Text style={[styles.count, { color: colors.text }]}>
-                {loading ? '—' : todayCount}
-              </Text>
-              <Text style={[styles.countLabel, { color: colors.muted }]}>
-                repetitions today
-              </Text>
-            </Pressable>
-          </View>
+            </Animated.View>
+          ) : null}
 
           <View
             style={[
@@ -273,7 +504,12 @@ export const SimranCounterScreen = () => {
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     disabled={saving}
-                    onPress={() => saveCounter({ ...counter, goal })}
+                    onPress={() => {
+                      if (todayCount >= goal && counter.goal > todayCount) {
+                        triggerGoalCelebration();
+                      }
+                      saveCounter({ ...counter, goal });
+                    }}
                     style={[
                       styles.goalOption,
                       {
@@ -289,7 +525,11 @@ export const SimranCounterScreen = () => {
                     <Text
                       style={[
                         styles.goalOptionText,
-                        { color: selected ? colors.onPrimary : colors.text },
+                        {
+                          color: selected
+                            ? themePalette.pillActiveText
+                            : colors.text,
+                        },
                       ]}
                     >
                       {goal}
@@ -314,7 +554,7 @@ export const SimranCounterScreen = () => {
               },
             ]}
           >
-            <Text style={[styles.countButtonText, { color: colors.onPrimary }]}>
+            <Text style={[styles.countButtonText, { color: themePalette.ctaText }]}>
               {saving ? 'Saving…' : 'Count Waheguru'}
             </Text>
           </Pressable>
@@ -355,6 +595,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACING.md,
   },
+  lightElevation: {
+    elevation: 2,
+    shadowColor: '#162D24',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
   eyebrowPill: {
     borderWidth: 1,
     borderRadius: RADII.full,
@@ -377,24 +624,55 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
-  counterOuterRing: {
-    width: 232,
-    height: 232,
+  ringStage: {
+    width: RING_SIZE,
+    height: RING_SIZE,
     marginVertical: SPACING.xs,
-    borderWidth: 1,
-    borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 10,
+  },
+  celebrationHalo: {
+    position: 'absolute',
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: 2,
+  },
+  sparkDot: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  counterRingContainer: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
   },
   counterCircle: {
     width: '100%',
     height: '100%',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: RADII.full,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+  },
+  goalCompleteBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
+  },
+  goalCompleteText: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 12,
   },
   mantra: { fontFamily: FONTS.gurbaniMedium, fontSize: 24 },
   count: { fontFamily: FONTS.editorialSemiBold, fontSize: 44, lineHeight: 50 },

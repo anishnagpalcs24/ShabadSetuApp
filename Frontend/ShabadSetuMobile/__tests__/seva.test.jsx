@@ -128,8 +128,8 @@ describe('SevaScreen UI and Razorpay flow', () => {
         amount: '50000',
         currency: 'INR',
         theme: expect.objectContaining({
-          color: '#0B2343',
-          backdrop_color: '#06162E',
+          color: '#1E4639',
+          backdrop_color: '#F6F2E8',
         }),
       }),
     );

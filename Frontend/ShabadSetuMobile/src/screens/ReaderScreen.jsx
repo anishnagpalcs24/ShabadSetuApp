@@ -69,6 +69,7 @@ export const ReaderScreen = ({ navigation, route }) => {
   const paramSource = route?.params?.source;
   const paramHighlight = route?.params?.highlight;
   const paramLineNo = route?.params?.lineno;
+  const paramSearchLanguage = route?.params?.searchLanguage;
 
   const [verses, setVerses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -80,6 +81,9 @@ export const ReaderScreen = ({ navigation, route }) => {
   const [sehajCompleted, setSehajCompleted] = useState(false);
   const [activeHighlight, setActiveHighlight] = useState(
     paramHighlight || paramLineNo || null,
+  );
+  const [scriptFilter, setScriptFilter] = useState(
+    paramSearchLanguage || null,
   );
 
   const flatListRef = useRef(null);
@@ -97,11 +101,21 @@ export const ReaderScreen = ({ navigation, route }) => {
   useEffect(() => {
     if (paramSource || paramAng) {
       navigateToAng(paramSource || sourceRef.current, paramAng || 1);
+      setScriptFilter(paramSearchLanguage || null);
+    } else if (paramSearchLanguage !== undefined) {
+      setScriptFilter(paramSearchLanguage || null);
     }
     if (paramHighlight || paramLineNo) {
       setActiveHighlight(paramHighlight || paramLineNo);
     }
-  }, [paramAng, paramSource, paramHighlight, paramLineNo, navigateToAng]);
+  }, [
+    paramAng,
+    paramSource,
+    paramHighlight,
+    paramLineNo,
+    paramSearchLanguage,
+    navigateToAng,
+  ]);
 
   useEffect(() => {
     setPageInput(String(page));
@@ -245,11 +259,42 @@ export const ReaderScreen = ({ navigation, route }) => {
         </Text>
       </View>
       <Text style={[styles.angTitle, { color: colors.heading }]}>
-        ਅੰਗ {page} • Ang {page}
+        {scriptFilter === 'hindi'
+          ? `अंग ${page}`
+          : scriptFilter === 'english'
+          ? `Ang ${page}`
+          : scriptFilter === 'punjabi'
+          ? `ਅੰਗ ${page}`
+          : `ਅੰਗ ${page} • Ang ${page}`}
       </Text>
       <Text style={[styles.angSub, { color: colors.muted }]}>
-        ਪੰਨਾ {page} / {maxPage}
+        {scriptFilter === 'hindi'
+          ? `पन्ना ${page} / ${maxPage}`
+          : scriptFilter === 'english'
+          ? `Page ${page} of ${maxPage}`
+          : `ਪੰਨਾ ${page} / ${maxPage}`}
       </Text>
+      {Boolean(scriptFilter) && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setScriptFilter(null)}
+          style={[
+            styles.scriptModeChip,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.scriptModeText, { color: colors.accent }]}>
+            {scriptFilter === 'hindi'
+              ? 'हिन्दी मात्र · Show all'
+              : scriptFilter === 'english'
+              ? 'English only · Show all'
+              : 'ਪੰਜਾਬੀ ਸਿਰਫ਼ · ਸਭ ਦਿਖਾਓ'}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 
@@ -571,6 +616,7 @@ export const ReaderScreen = ({ navigation, route }) => {
                 <VerseRow
                   verse={item}
                   isSearchMatch={isMatch}
+                  onlyScriptLanguage={scriptFilter}
                   onDismissHighlight={() => setActiveHighlight(null)}
                   onDoubleTap={v =>
                     setSelectedLibraryVerse({
@@ -834,6 +880,17 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.editorialItalic,
     fontSize: 13,
     marginTop: 2,
+  },
+  scriptModeChip: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  scriptModeText: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 11.5,
   },
   footerWrap: {
     marginTop: SPACING.xl,

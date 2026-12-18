@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import {
   getBookmarks,
@@ -21,6 +22,7 @@ import {
   IconBook,
   IconBookmark,
   IconCheck,
+  IconChevronRight,
   IconClose,
   IconNote,
   IconPlus,
@@ -38,7 +40,8 @@ export const VerseLibrarySheet = ({
   onClose,
   onOpenLibrary,
 }) => {
-  const { colors } = useUserPreferences();
+  const { colors, isDark } = useUserPreferences();
+  const insets = useSafeAreaInsets();
   const [activeSection, setActiveSection] = useState('menu');
   const [bookmarks, setBookmarks] = useState([]);
   const [collections, setCollections] = useState([]);
@@ -223,6 +226,15 @@ export const VerseLibrarySheet = ({
     showTempFeedback('Reflection note saved to My Library');
   };
 
+  const darkGold = colors.accentGold || '#D6B364';
+  const accentColor = isDark ? darkGold : colors.primary;
+  const secondaryAccent = isDark ? darkGold : colors.accent;
+  const sheetBg = isDark ? '#0B2343' : colors.surface;
+  const rowBg = isDark ? '#112C52' : colors.surface;
+  const rowBorder = isDark ? 'rgba(214, 179, 100, 0.24)' : colors.border;
+  const iconBadgeBg = isDark ? 'rgba(214, 179, 100, 0.14)' : colors.primaryLight || colors.accentSoft;
+  const iconBadgeBorder = isDark ? 'rgba(214, 179, 100, 0.34)' : 'transparent';
+
   return (
     <Modal
       visible={Boolean(verse)}
@@ -230,52 +242,104 @@ export const VerseLibrarySheet = ({
       transparent={true}
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { backgroundColor: colors.modalBackdrop }]}>
+      <View
+        style={[
+          styles.backdrop,
+          { backgroundColor: isDark ? 'rgba(2, 10, 24, 0.80)' : colors.modalBackdrop },
+        ]}
+      >
         <Pressable style={styles.backdropTouch} onPress={onClose} />
         <View
           style={[
             styles.sheet,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: sheetBg,
+              borderColor: isDark ? 'rgba(214, 179, 100, 0.34)' : colors.border,
+              paddingBottom: Math.max(insets.bottom, SPACING.md) + SPACING.xs,
+            },
           ]}
         >
+          <View style={styles.handleWrap}>
+            <View
+              style={[
+                styles.dragHandle,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(214, 179, 100, 0.38)'
+                    : colors.border_2 || colors.border,
+                },
+              ]}
+            />
+          </View>
+
           <View style={styles.header}>
             <View
               style={[
                 styles.badge,
                 {
-                  backgroundColor: colors.accentSoft,
-                  borderColor: colors.accent,
+                  backgroundColor: isDark
+                    ? 'rgba(214, 179, 100, 0.14)'
+                    : colors.accentSoft,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.40)'
+                    : colors.accent,
                 },
               ]}
             >
-              <Text style={[styles.badgeText, { color: colors.accent }]}>
+              <Text style={[styles.badgeText, { color: secondaryAccent }]}>
                 {contextLabel || 'My Library Options'}
               </Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <IconClose size={20} color={colors.textSecondary} />
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Close sheet"
+              style={[
+                styles.closeCircleBtn,
+                isDark && {
+                  backgroundColor: '#133159',
+                  borderColor: 'rgba(214, 179, 100, 0.28)',
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <IconClose
+                size={18}
+                color={isDark ? darkGold : colors.textSecondary}
+              />
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.content}
+          >
             {/* Selected Verse Preview */}
             <View
               style={[
                 styles.previewBox,
                 {
-                  backgroundColor: colors.surfaceHover,
-                  borderColor: colors.borderSubtle,
+                  backgroundColor: isDark ? '#071B37' : colors.surfaceHover,
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.28)'
+                    : colors.borderSubtle,
                 },
               ]}
             >
-              <Text style={[styles.previewGurmukhi, { color: colors.primary }]}>
+              <Text
+                style={[
+                  styles.previewGurmukhi,
+                  { color: isDark ? colors.scripture || colors.text : colors.primary },
+                ]}
+              >
                 {verse.verse}
               </Text>
               {Boolean(verse.translation) && (
                 <Text
                   style={[
                     styles.previewTranslation,
-                    { color: colors.textSecondary },
+                    { color: isDark ? colors.onDarkSubtext || colors.textSecondary : colors.textSecondary },
                   ]}
                 >
                   {verse.translation}
@@ -287,11 +351,27 @@ export const VerseLibrarySheet = ({
               <View
                 style={[
                   styles.feedbackBox,
-                  { backgroundColor: colors.accentSoft },
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(52, 198, 154, 0.14)'
+                      : colors.accentSoft,
+                    borderColor: isDark
+                      ? 'rgba(52, 198, 154, 0.34)'
+                      : 'transparent',
+                    borderWidth: isDark ? 1 : 0,
+                  },
                 ]}
               >
-                <IconCheck size={15} color={colors.primary} />
-                <Text style={[styles.feedbackText, { color: colors.primary }]}>
+                <IconCheck
+                  size={15}
+                  color={isDark ? colors.success || '#34C69A' : colors.primary}
+                />
+                <Text
+                  style={[
+                    styles.feedbackText,
+                    { color: isDark ? colors.success || '#34C69A' : colors.primary },
+                  ]}
+                >
                   {feedback}
                 </Text>
               </View>
@@ -301,26 +381,59 @@ export const VerseLibrarySheet = ({
               <View style={styles.menuGroup}>
                 <Pressable
                   onPress={handleToggleBookmark}
-                  style={[
+                  style={({ pressed }) => [
                     styles.actionBtn,
                     {
                       backgroundColor: isBookmarked
-                        ? colors.primary
-                        : colors.surface,
-                      borderColor: colors.border,
+                        ? isDark
+                          ? 'rgba(214, 179, 100, 0.20)'
+                          : colors.primary
+                        : rowBg,
+                      borderColor: isBookmarked
+                        ? isDark
+                          ? 'rgba(214, 179, 100, 0.65)'
+                          : colors.primary
+                        : rowBorder,
+                      opacity: pressed ? 0.88 : 1,
                     },
                   ]}
                 >
-                  <IconBookmark
-                    size={18}
-                    color={isBookmarked ? colors.onPrimary : colors.primary}
-                    filled={isBookmarked}
-                  />
+                  <View
+                    style={[
+                      styles.actionIconWrap,
+                      {
+                        backgroundColor: isBookmarked
+                          ? isDark
+                            ? darkGold
+                            : 'rgba(255, 255, 255, 0.16)'
+                          : iconBadgeBg,
+                        borderColor: isBookmarked
+                          ? 'transparent'
+                          : iconBadgeBorder,
+                        borderWidth: isDark ? 1 : 0,
+                      },
+                    ]}
+                  >
+                    <IconBookmark
+                      size={17}
+                      color={
+                        isBookmarked
+                          ? isDark
+                            ? '#06162E'
+                            : colors.onPrimary
+                          : accentColor
+                      }
+                      filled={isBookmarked}
+                    />
+                  </View>
                   <Text
                     style={[
                       styles.actionText,
                       {
-                        color: isBookmarked ? colors.onPrimary : colors.text,
+                        color:
+                          isBookmarked && !isDark
+                            ? colors.onPrimary
+                            : colors.text,
                       },
                     ]}
                   >
@@ -328,38 +441,80 @@ export const VerseLibrarySheet = ({
                       ? 'Bookmarked in My Library (Tap to Remove)'
                       : 'Save to Bookmarks'}
                   </Text>
+                  <IconChevronRight
+                    size={16}
+                    color={
+                      isBookmarked && !isDark ? colors.onPrimary : accentColor
+                    }
+                  />
                 </Pressable>
 
                 <Pressable
                   onPress={() => setActiveSection('collection')}
-                  style={[
+                  style={({ pressed }) => [
                     styles.actionBtn,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
+                    {
+                      backgroundColor: rowBg,
+                      borderColor: rowBorder,
+                      opacity: pressed ? 0.88 : 1,
+                    },
                   ]}
                 >
-                  <IconBook size={18} color={colors.primary} />
+                  <View
+                    style={[
+                      styles.actionIconWrap,
+                      {
+                        backgroundColor: iconBadgeBg,
+                        borderColor: iconBadgeBorder,
+                        borderWidth: isDark ? 1 : 0,
+                      },
+                    ]}
+                  >
+                    <IconBook size={17} color={accentColor} />
+                  </View>
                   <Text style={[styles.actionText, { color: colors.text }]}>
                     Add to Collection
                   </Text>
+                  <IconChevronRight size={16} color={accentColor} />
                 </Pressable>
 
                 <Pressable
                   onPress={() => setActiveSection('note')}
-                  style={[
+                  style={({ pressed }) => [
                     styles.actionBtn,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
+                    {
+                      backgroundColor: rowBg,
+                      borderColor: rowBorder,
+                      opacity: pressed ? 0.88 : 1,
+                    },
                   ]}
                 >
-                  <IconNote size={18} color={colors.primary} />
+                  <View
+                    style={[
+                      styles.actionIconWrap,
+                      {
+                        backgroundColor: iconBadgeBg,
+                        borderColor: iconBadgeBorder,
+                        borderWidth: isDark ? 1 : 0,
+                      },
+                    ]}
+                  >
+                    <IconNote size={17} color={accentColor} />
+                  </View>
                   <Text style={[styles.actionText, { color: colors.text }]}>
                     Write Reflection Note
                   </Text>
+                  <IconChevronRight size={16} color={accentColor} />
                 </Pressable>
 
                 <View
                   style={[
                     styles.menuFooter,
-                    { borderTopColor: colors.borderSubtle },
+                    {
+                      borderTopColor: isDark
+                        ? 'rgba(214, 179, 100, 0.18)'
+                        : colors.borderSubtle,
+                    },
                   ]}
                 >
                   {onOpenLibrary ? (
@@ -368,16 +523,32 @@ export const VerseLibrarySheet = ({
                         onClose();
                         onOpenLibrary();
                       }}
+                      hitSlop={8}
                     >
-                      <Text style={[styles.linkText, { color: colors.accent }]}>
+                      <Text style={[styles.linkText, { color: secondaryAccent }]}>
                         Open My Library →
                       </Text>
                     </Pressable>
                   ) : (
                     <View />
                   )}
-                  <Pressable onPress={onClose}>
-                    <Text style={[styles.doneText, { color: colors.textSecondary }]}>
+                  <Pressable
+                    onPress={onClose}
+                    style={[
+                      styles.donePillBtn,
+                      isDark && {
+                        backgroundColor: 'rgba(214, 179, 100, 0.14)',
+                        borderColor: 'rgba(214, 179, 100, 0.34)',
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.doneText,
+                        { color: isDark ? darkGold : colors.textSecondary },
+                      ]}
+                    >
                       Done
                     </Text>
                   </Pressable>
@@ -395,8 +566,8 @@ export const VerseLibrarySheet = ({
                     onPress={() => setShowNewColInput((p) => !p)}
                     style={styles.newColBtn}
                   >
-                    <IconPlus size={14} color={colors.primary} />
-                    <Text style={[styles.newColText, { color: colors.primary }]}>
+                    <IconPlus size={14} color={accentColor} />
+                    <Text style={[styles.newColText, { color: accentColor }]}>
                       New Collection
                     </Text>
                   </Pressable>
@@ -413,17 +584,20 @@ export const VerseLibrarySheet = ({
                         styles.input,
                         {
                           color: colors.text,
-                          borderColor: colors.border,
-                          backgroundColor: colors.background,
+                          borderColor: rowBorder,
+                          backgroundColor: isDark ? '#071B37' : colors.background,
                         },
                       ]}
                     />
                     <Pressable
                       onPress={handleCreateAndAddCollection}
-                      style={[styles.smallBtn, { backgroundColor: colors.primary }]}
+                      style={[styles.smallBtn, { backgroundColor: accentColor }]}
                     >
                       <Text
-                        style={[styles.smallBtnText, { color: colors.onPrimary }]}
+                        style={[
+                          styles.smallBtnText,
+                          { color: isDark ? '#06162E' : colors.onPrimary },
+                        ]}
                       >
                         Create
                       </Text>
@@ -449,9 +623,15 @@ export const VerseLibrarySheet = ({
                             styles.colRow,
                             {
                               backgroundColor: added
-                                ? colors.primary
-                                : colors.surface,
-                              borderColor: colors.border,
+                                ? isDark
+                                  ? 'rgba(214, 179, 100, 0.20)'
+                                  : colors.primary
+                                : rowBg,
+                              borderColor: added
+                                ? isDark
+                                  ? 'rgba(214, 179, 100, 0.60)'
+                                  : colors.primary
+                                : rowBorder,
                             },
                           ]}
                         >
@@ -459,7 +639,12 @@ export const VerseLibrarySheet = ({
                             numberOfLines={1}
                             style={[
                               styles.colRowName,
-                              { color: added ? colors.onPrimary : colors.text },
+                              {
+                                color:
+                                  added && !isDark
+                                    ? colors.onPrimary
+                                    : colors.text,
+                              },
                             ]}
                           >
                             {col.title}
@@ -469,7 +654,9 @@ export const VerseLibrarySheet = ({
                               styles.colRowStatus,
                               {
                                 color: added
-                                  ? colors.onPrimary
+                                  ? isDark
+                                    ? darkGold
+                                    : colors.onPrimary
                                   : colors.textSecondary,
                               },
                             ]}
@@ -487,16 +674,20 @@ export const VerseLibrarySheet = ({
                     onPress={() => setActiveSection('menu')}
                     style={[
                       styles.secondaryBtn,
-                      { borderColor: colors.border },
+                      { borderColor: rowBorder },
                     ]}
                   >
                     <Text style={{ color: colors.text }}>Back</Text>
                   </Pressable>
                   <Pressable
                     onPress={onClose}
-                    style={[styles.smallBtn, { backgroundColor: colors.primary }]}
+                    style={[styles.smallBtn, { backgroundColor: accentColor }]}
                   >
-                    <Text style={{ color: colors.onPrimary }}>Done</Text>
+                    <Text
+                      style={{ color: isDark ? '#06162E' : colors.onPrimary }}
+                    >
+                      Done
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -519,8 +710,8 @@ export const VerseLibrarySheet = ({
                     styles.textArea,
                     {
                       color: colors.text,
-                      borderColor: colors.border,
-                      backgroundColor: colors.background,
+                      borderColor: rowBorder,
+                      backgroundColor: isDark ? '#071B37' : colors.background,
                     },
                   ]}
                 />
@@ -529,16 +720,20 @@ export const VerseLibrarySheet = ({
                     onPress={() => setActiveSection('menu')}
                     style={[
                       styles.secondaryBtn,
-                      { borderColor: colors.border },
+                      { borderColor: rowBorder },
                     ]}
                   >
                     <Text style={{ color: colors.text }}>Back</Text>
                   </Pressable>
                   <Pressable
                     onPress={handleSaveNote}
-                    style={[styles.smallBtn, { backgroundColor: colors.primary }]}
+                    style={[styles.smallBtn, { backgroundColor: accentColor }]}
                   >
-                    <Text style={{ color: colors.onPrimary }}>Save Note</Text>
+                    <Text
+                      style={{ color: isDark ? '#06162E' : colors.onPrimary }}
+                    >
+                      Save Note
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -560,37 +755,57 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '88%',
-    borderTopLeftRadius: RADII.xl,
-    borderTopRightRadius: RADII.xl,
-    borderWidth: 1,
-    paddingBottom: SPACING.lg,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  handleWrap: {
+    alignItems: 'center',
+    paddingTop: SPACING.sm,
+    paddingBottom: 2,
+  },
+  dragHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: RADII.full,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.base,
+    paddingTop: SPACING.xs,
     paddingBottom: SPACING.sm,
   },
   badge: {
     borderWidth: 1,
-    borderRadius: RADII.xs,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    borderRadius: RADII.full,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+  },
+  closeCircleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.full,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badgeText: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 12,
+    fontSize: 11.5,
   },
   content: {
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.sm,
+    paddingTop: SPACING.xs,
+    paddingBottom: SPACING.xs,
   },
   previewBox: {
     borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
+    borderRadius: RADII.lg,
+    paddingHorizontal: SPACING.base,
+    paddingVertical: SPACING.md,
     marginBottom: SPACING.base,
   },
   previewGurmukhi: {
@@ -626,11 +841,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderWidth: 1,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.base,
-    paddingVertical: 13,
+    borderRadius: RADII.lg,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 11,
+  },
+  actionIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionText: {
+    flex: 1,
     fontFamily: FONTS.uiMedium,
     fontSize: 14,
   },
@@ -638,17 +861,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: SPACING.sm,
+    marginTop: SPACING.xs,
     paddingTop: SPACING.md,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   linkText: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 14,
+    fontSize: 13.5,
+  },
+  donePillBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: RADII.full,
   },
   doneText: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 14,
+    fontSize: 13.5,
   },
   colHeader: {
     flexDirection: 'row',

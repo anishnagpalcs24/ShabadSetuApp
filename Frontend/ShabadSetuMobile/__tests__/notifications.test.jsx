@@ -194,4 +194,47 @@ describe('Mobile Notifications and Feedback integration', () => {
       tree.unmount();
     });
   });
+
+  test('falls back to live Sri Harmandir Sahib Hukamnama alert when backend notifications return 500 without cache', async () => {
+    await AsyncStorage.clear();
+    global.fetch = jest.fn(async url => {
+      const urlStr = String(url);
+      if (urlStr.includes('banidb.com') || urlStr.includes('hukamnama')) {
+        return {
+          ok: true,
+          json: async () => ({
+            isLatest: true,
+            date: {
+              gregorian: { date: '17', month: '12', year: '2026', day: 'Thursday' },
+            },
+            hukamnamainfo: {
+              pageno: 722,
+              raag: { unicode: 'ਰਾਗੁ ਤਿਲੰਗ', english: 'Raag Tilang' },
+              writer: { english: 'Guru Nanak Dev Ji' },
+            },
+            hukamnama: [
+              {
+                line: {
+                  id: 'line-1',
+                  gurmukhi: { unicode: 'ਇਆਨੜੀਏ ਮਾਨੜਾ ਕਾਇ ਕਰੇਹਿ ॥' },
+                  translation: { english: { bdb: 'O foolish soul, why are you proud?' } },
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: false,
+        status: 500,
+        json: async () => ({ success: false, message: 'Server error' }),
+      };
+    });
+
+    const res = await fetchMobileNotifications();
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].type).toBe('hukamnama');
+    expect(res.items[0].message).toContain('Ang 722');
+    expect(res.unreadCount).toBe(1);
+  });
 });
