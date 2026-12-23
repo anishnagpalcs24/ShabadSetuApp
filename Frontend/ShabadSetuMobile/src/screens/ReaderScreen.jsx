@@ -8,13 +8,17 @@ import React, {
 import {
   FlatList,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useReader } from '../context/ReaderContext';
 import { useUserPreferences } from '../context/UserPreferencesContext';
@@ -33,6 +37,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
 import {
   IconArrowLeft,
   IconArrowRight,
+  IconBookOpen,
   IconCheck,
   IconClose,
   IconHeadphones,
@@ -63,6 +68,7 @@ export const ReaderScreen = ({ navigation, route }) => {
 
   const { colors, isDark, fontSize, setFontSize, larivaar, setLarivaar } =
     useUserPreferences();
+  const insets = useSafeAreaInsets();
   const { playlist, playTrack } = useAudioPlayer();
 
   const paramAng = route?.params?.ang;
@@ -604,7 +610,12 @@ export const ReaderScreen = ({ navigation, route }) => {
             keyExtractor={(item, idx) => `${item.id || idx}`}
             ListHeaderComponent={renderHeader}
             ListFooterComponent={renderFooter}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              Platform.OS === 'ios' && {
+                paddingBottom: Math.max(insets.bottom, 10) + 92,
+              },
+            ]}
             initialNumToRender={20}
             windowSize={10}
             onViewableItemsChanged={onViewableItemsChanged}
@@ -638,6 +649,7 @@ export const ReaderScreen = ({ navigation, route }) => {
         visible={showSourcePicker}
         animationType="fade"
         transparent={true}
+        statusBarTranslucent
         onRequestClose={() => setShowSourcePicker(false)}
       >
         <View
@@ -649,72 +661,232 @@ export const ReaderScreen = ({ navigation, route }) => {
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setShowSourcePicker(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close scripture source picker"
           />
           <View
             style={[
               styles.modalCard,
+              !isDark && styles.modalCardLightShadow,
               {
                 backgroundColor: colors.surface,
-                borderColor: colors.border,
+                borderColor: isDark
+                  ? 'rgba(214, 179, 100, 0.28)'
+                  : 'rgba(158, 115, 48, 0.28)',
               },
             ]}
           >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.heading }]}>
-                Select Scripture Source
-              </Text>
-              <Pressable onPress={() => setShowSourcePicker(false)}>
-                <IconClose size={18} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-            {GRANTH_SOURCES.map(s => {
-              const active = s.code === source;
-              return (
-                <Pressable
-                  key={s.code}
-                  onPress={() => {
-                    setActiveHighlight(null);
-                    setSource(s.code);
-                    setShowSourcePicker(false);
-                  }}
+            <View
+              style={[
+                styles.modalHeader,
+                {
+                  borderBottomColor: isDark
+                    ? 'rgba(214, 179, 100, 0.16)'
+                    : 'rgba(158, 115, 48, 0.18)',
+                },
+              ]}
+            >
+              <View style={styles.modalHeaderLeft}>
+                <View
                   style={[
-                    styles.sourceOption,
+                    styles.modalHeaderIcon,
                     {
-                      backgroundColor: active
-                        ? colors.selectedBg
-                        : colors.surface,
-                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: isDark
+                        ? 'rgba(214, 179, 100, 0.14)'
+                        : colors.primaryLight,
+                      borderColor: isDark
+                        ? 'rgba(214, 179, 100, 0.36)'
+                        : 'rgba(30, 70, 57, 0.18)',
                     },
                   ]}
                 >
-                  <View style={{ flex: 1 }}>
-                    <Text
+                  <IconBookOpen
+                    size={18}
+                    color={
+                      isDark ? colors.accentGold || '#D6B364' : colors.primary
+                    }
+                  />
+                </View>
+
+                <View style={styles.modalHeaderText}>
+                  <Text style={[styles.modalTitle, { color: colors.heading }]}>
+                    Select Scripture Source
+                  </Text>
+                  <Text style={[styles.modalSubtitle, { color: colors.muted }]}>
+                    Choose sacred Granth or Bani collection
+                  </Text>
+                </View>
+              </View>
+
+              <Pressable
+                onPress={() => setShowSourcePicker(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close modal"
+                hitSlop={8}
+                style={[
+                  styles.modalCloseBtn,
+                  {
+                    backgroundColor: isDark
+                      ? colors.surface_2
+                      : colors.primaryLight,
+                    borderColor: isDark
+                      ? 'rgba(214, 179, 100, 0.24)'
+                      : 'rgba(30, 70, 57, 0.16)',
+                  },
+                ]}
+              >
+                <IconClose
+                  size={16}
+                  color={isDark ? colors.text : colors.primary}
+                />
+              </Pressable>
+            </View>
+
+            <View style={styles.sourceOptionsList}>
+              {GRANTH_SOURCES.map(s => {
+                const active = s.code === source;
+                const darkGold = colors.accentGold || '#D6B364';
+                return (
+                  <Pressable
+                    key={s.code}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setActiveHighlight(null);
+                      setSource(s.code);
+                      setShowSourcePicker(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.sourceOption,
+                      {
+                        backgroundColor: active
+                          ? isDark
+                            ? 'rgba(214, 179, 100, 0.12)'
+                            : '#EDF4F0'
+                          : isDark
+                            ? '#081C38'
+                            : '#FAF7F0',
+                        borderColor: active
+                          ? isDark
+                            ? 'rgba(214, 179, 100, 0.68)'
+                            : 'rgba(30, 70, 57, 0.55)'
+                          : isDark
+                            ? 'rgba(214, 179, 100, 0.20)'
+                            : 'rgba(158, 115, 48, 0.22)',
+                        opacity: pressed ? 0.88 : 1,
+                      },
+                    ]}
+                  >
+                    <View
                       style={[
-                        styles.sourceOptionTitle,
+                        styles.sourceIconBadge,
                         {
-                          color: active
+                          backgroundColor: active
                             ? isDark
-                              ? colors.accent
+                              ? darkGold
                               : colors.primary
-                            : colors.text,
+                            : isDark
+                              ? 'rgba(214, 179, 100, 0.10)'
+                              : '#FFFFFF',
+                          borderColor: active
+                            ? isDark
+                              ? '#E8CC84'
+                              : 'rgba(158, 115, 48, 0.45)'
+                            : isDark
+                              ? 'rgba(214, 179, 100, 0.28)'
+                              : 'rgba(158, 115, 48, 0.26)',
                         },
                       ]}
                     >
-                      {s.name}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sourceOptionSub,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
-                      {s.totalPages} pages · {s.description}
-                    </Text>
-                  </View>
-                  {active && <IconCheck size={16} color={colors.primary} />}
-                </Pressable>
-              );
-            })}
+                      <IconBookOpen
+                        size={17}
+                        color={
+                          active
+                            ? isDark
+                              ? '#06162E'
+                              : '#F2D68B'
+                            : isDark
+                              ? darkGold
+                              : colors.primary
+                        }
+                      />
+                    </View>
+
+                    <View style={styles.sourceTextWrap}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.sourceOptionTitle,
+                          {
+                            color: active
+                              ? isDark
+                                ? '#F8E6B0'
+                                : colors.primary
+                              : colors.heading || colors.text,
+                          },
+                        ]}
+                      >
+                        {s.name}
+                      </Text>
+
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          styles.sourceOptionSub,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        {s.description}
+                      </Text>
+
+                      <View
+                        style={[
+                          styles.sourcePagesPill,
+                          {
+                            backgroundColor: isDark
+                              ? 'rgba(214, 179, 100, 0.10)'
+                              : 'rgba(158, 115, 48, 0.10)',
+                            borderColor: isDark
+                              ? 'rgba(214, 179, 100, 0.26)'
+                              : 'rgba(158, 115, 48, 0.24)',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.sourcePagesText,
+                            {
+                              color: isDark ? darkGold : colors.accent || '#9E7330',
+                            },
+                          ]}
+                        >
+                          {s.totalPages.toLocaleString()} pages
+                        </Text>
+                      </View>
+                    </View>
+
+                    {active ? (
+                      <View
+                        style={[
+                          styles.sourceCheckCircle,
+                          {
+                            backgroundColor: isDark ? darkGold : colors.primary,
+                            borderColor: isDark
+                              ? '#E8CC84'
+                              : 'rgba(158, 115, 48, 0.45)',
+                          },
+                        ]}
+                      >
+                        <IconCheck
+                          size={13}
+                          color={isDark ? '#06162E' : '#FFFFFF'}
+                        />
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         </View>
       </Modal>
@@ -937,31 +1109,87 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     justifyContent: 'center',
-    padding: SPACING.lg,
+    padding: SPACING.md,
   },
   modalCard: {
     borderWidth: 1,
     borderRadius: RADII.xl,
-    padding: SPACING.base,
-    gap: 10,
+    overflow: 'hidden',
+  },
+  modalCardLightShadow: {
+    elevation: 6,
+    shadowColor: '#162D24',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.base,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  modalHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  modalHeaderIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalHeaderText: {
+    flex: 1,
+    gap: 2,
   },
   modalTitle: {
     fontFamily: FONTS.editorialSemiBold,
-    fontSize: 17,
+    fontSize: 16.5,
+  },
+  modalSubtitle: {
+    fontFamily: FONTS.uiRegular,
+    fontSize: 11,
+  },
+  modalCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sourceOptionsList: {
+    padding: SPACING.base,
+    gap: 10,
   },
   sourceOption: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    gap: 10,
+    borderRadius: RADII.lg,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  sourceIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sourceTextWrap: {
+    flex: 1,
+    gap: 3,
   },
   sourceOptionTitle: {
     fontFamily: FONTS.uiSemiBold,
@@ -970,7 +1198,28 @@ const styles = StyleSheet.create({
   sourceOptionSub: {
     fontFamily: FONTS.uiRegular,
     fontSize: 11.5,
-    marginTop: 2,
+    lineHeight: 16,
+  },
+  sourcePagesPill: {
+    alignSelf: 'flex-start',
+    marginTop: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.full,
+    borderWidth: 1,
+  },
+  sourcePagesText: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 10,
+    letterSpacing: 0.3,
+  },
+  sourceCheckCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

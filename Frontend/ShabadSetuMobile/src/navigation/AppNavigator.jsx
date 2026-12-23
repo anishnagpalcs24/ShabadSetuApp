@@ -1,15 +1,15 @@
 
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  BottomTabBar,
   createBottomTabNavigator,
 } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { useUserPreferences } from '../context/UserPreferencesContext';
+import { PlatformTabBar } from '../components/PlatformTabBar';
 
 import { HomeScreen } from '../screens/HomeScreen';
 import { ReaderScreen } from '../screens/ReaderScreen';
@@ -143,20 +143,26 @@ const AudioNavigator = () => (
 // Bottom Tab Bar + Persistent MiniPlayer
 const CustomTabBarWithMiniPlayer = (props) => {
   const leafName = getLeafRouteName(props.state);
+  const isIos = Platform.OS === 'ios';
 
   return (
-    <View>
-      <MiniPlayer
-        currentRouteName={leafName}
-        onOpenFullPlayer={(slug) =>
-          props.navigation.navigate('AudioTab', {
-            screen: 'AudioPlayer',
-            params: { slug },
-          })
-        }
-      />
+    <View
+      pointerEvents={isIos ? 'box-none' : 'auto'}
+      style={isIos ? styles.iosFloatingTabWrapper : undefined}
+    >
+      <View style={isIos ? styles.iosMiniPlayerWrap : undefined}>
+        <MiniPlayer
+          currentRouteName={leafName}
+          onOpenFullPlayer={(slug) =>
+            props.navigation.navigate('AudioTab', {
+              screen: 'AudioPlayer',
+              params: { slug },
+            })
+          }
+        />
+      </View>
 
-      <BottomTabBar {...props} />
+      <PlatformTabBar {...props} />
     </View>
   );
 };
@@ -174,7 +180,7 @@ const TabIconWrapper = ({
   <View
     style={[
       styles.iconWrap,
-      focused && {
+      focused && Platform.OS !== 'ios' && {
         backgroundColor: accentColor,
       },
     ]}
@@ -326,7 +332,7 @@ const MainTabNavigator = () => {
 
 // Root Stack Navigator
 export const AppNavigator = () => {
-  const { colors } = useUserPreferences();
+  const { colors, isDark } = useUserPreferences();
 
   return (
     <RootStack.Navigator
@@ -383,7 +389,10 @@ export const AppNavigator = () => {
       <RootStack.Screen
         name="Hukamnama"
         component={HukamnamaScreen}
-        options={{ title: 'Daily Hukamnama' }}
+        options={{
+          title: 'Daily Hukamnama',
+          headerTintColor: isDark ? colors.accentGold || '#D6B364' : colors.primary,
+        }}
       />
 
       <RootStack.Screen
@@ -414,6 +423,19 @@ export const AppNavigator = () => {
 };
 
 const styles = StyleSheet.create({
+  iosFloatingTabWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+
+  iosMiniPlayerWrap: {
+    marginHorizontal: 14,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+
   tabItem: {
     paddingHorizontal: 1,
   },

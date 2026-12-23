@@ -12,6 +12,18 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		A10001010000000000000001 /* shabadsetu_gurbani.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = A10002010000000000000001 /* shabadsetu_gurbani.sqlite */; };
+		A10001020000000000000001 /* Lora-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002020000000000000001 /* Lora-Italic.ttf */; };
+		A10001030000000000000001 /* Lora-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002030000000000000001 /* Lora-Regular.ttf */; };
+		A10001040000000000000001 /* Lora-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002040000000000000001 /* Lora-SemiBold.ttf */; };
+		A10001050000000000000001 /* NotoSansGurmukhi-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002050000000000000001 /* NotoSansGurmukhi-Bold.ttf */; };
+		A10001060000000000000001 /* NotoSansGurmukhi-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002060000000000000001 /* NotoSansGurmukhi-Medium.ttf */; };
+		A10001070000000000000001 /* NotoSansGurmukhi-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002070000000000000001 /* NotoSansGurmukhi-Regular.ttf */; };
+		A10001080000000000000001 /* NotoSansGurmukhi-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002080000000000000001 /* NotoSansGurmukhi-SemiBold.ttf */; };
+		A10001090000000000000001 /* PlusJakartaSans-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10002090000000000000001 /* PlusJakartaSans-Bold.ttf */; };
+		A100010A0000000000000001 /* PlusJakartaSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A100020A0000000000000001 /* PlusJakartaSans-Medium.ttf */; };
+		A100010B0000000000000001 /* PlusJakartaSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A100020B0000000000000001 /* PlusJakartaSans-Regular.ttf */; };
+		A100010C0000000000000001 /* PlusJakartaSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A100020C0000000000000001 /* PlusJakartaSans-SemiBold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -25,6 +37,18 @@
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = ShabadSetuMobile/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = ShabadSetuMobile/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = ShabadSetuMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		A10002010000000000000001 /* shabadsetu_gurbani.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; name = shabadsetu_gurbani.sqlite; path = ../android/app/src/main/assets/custom/shabadsetu_gurbani.sqlite; sourceTree = SOURCE_ROOT; };
+		A10002020000000000000001 /* Lora-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Lora-Italic.ttf"; path = "../android/app/src/main/assets/fonts/Lora-Italic.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002030000000000000001 /* Lora-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Lora-Regular.ttf"; path = "../android/app/src/main/assets/fonts/Lora-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002040000000000000001 /* Lora-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Lora-SemiBold.ttf"; path = "../android/app/src/main/assets/fonts/Lora-SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002050000000000000001 /* NotoSansGurmukhi-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "NotoSansGurmukhi-Bold.ttf"; path = "../android/app/src/main/assets/fonts/NotoSansGurmukhi-Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002060000000000000001 /* NotoSansGurmukhi-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "NotoSansGurmukhi-Medium.ttf"; path = "../android/app/src/main/assets/fonts/NotoSansGurmukhi-Medium.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002070000000000000001 /* NotoSansGurmukhi-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "NotoSansGurmukhi-Regular.ttf"; path = "../android/app/src/main/assets/fonts/NotoSansGurmukhi-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002080000000000000001 /* NotoSansGurmukhi-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "NotoSansGurmukhi-SemiBold.ttf"; path = "../android/app/src/main/assets/fonts/NotoSansGurmukhi-SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
+		A10002090000000000000001 /* PlusJakartaSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "PlusJakartaSans-Bold.ttf"; path = "../android/app/src/main/assets/fonts/PlusJakartaSans-Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		A100020A0000000000000001 /* PlusJakartaSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "PlusJakartaSans-Medium.ttf"; path = "../android/app/src/main/assets/fonts/PlusJakartaSans-Medium.ttf"; sourceTree = SOURCE_ROOT; };
+		A100020B0000000000000001 /* PlusJakartaSans-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "PlusJakartaSans-Regular.ttf"; path = "../android/app/src/main/assets/fonts/PlusJakartaSans-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		A100020C0000000000000001 /* PlusJakartaSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "PlusJakartaSans-SemiBold.ttf"; path = "../android/app/src/main/assets/fonts/PlusJakartaSans-SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -49,8 +73,28 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				A10003010000000000000001 /* BundledResources */,
 			);
 			name = ShabadSetuMobile;
+			sourceTree = "<group>";
+		};
+		A10003010000000000000001 /* BundledResources */ = {
+			isa = PBXGroup;
+			children = (
+				A10002010000000000000001 /* shabadsetu_gurbani.sqlite */,
+				A10002020000000000000001 /* Lora-Italic.ttf */,
+				A10002030000000000000001 /* Lora-Regular.ttf */,
+				A10002040000000000000001 /* Lora-SemiBold.ttf */,
+				A10002050000000000000001 /* NotoSansGurmukhi-Bold.ttf */,
+				A10002060000000000000001 /* NotoSansGurmukhi-Medium.ttf */,
+				A10002070000000000000001 /* NotoSansGurmukhi-Regular.ttf */,
+				A10002080000000000000001 /* NotoSansGurmukhi-SemiBold.ttf */,
+				A10002090000000000000001 /* PlusJakartaSans-Bold.ttf */,
+				A100020A0000000000000001 /* PlusJakartaSans-Medium.ttf */,
+				A100020B0000000000000001 /* PlusJakartaSans-Regular.ttf */,
+				A100020C0000000000000001 /* PlusJakartaSans-SemiBold.ttf */,
+			);
+			name = BundledResources;
 			sourceTree = "<group>";
 		};
 		2D16E6871FA4F8E400B85C8A /* Frameworks */ = {
@@ -162,6 +206,18 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				A10001010000000000000001 /* shabadsetu_gurbani.sqlite in Resources */,
+				A10001020000000000000001 /* Lora-Italic.ttf in Resources */,
+				A10001030000000000000001 /* Lora-Regular.ttf in Resources */,
+				A10001040000000000000001 /* Lora-SemiBold.ttf in Resources */,
+				A10001050000000000000001 /* NotoSansGurmukhi-Bold.ttf in Resources */,
+				A10001060000000000000001 /* NotoSansGurmukhi-Medium.ttf in Resources */,
+				A10001070000000000000001 /* NotoSansGurmukhi-Regular.ttf in Resources */,
+				A10001080000000000000001 /* NotoSansGurmukhi-SemiBold.ttf in Resources */,
+				A10001090000000000000001 /* PlusJakartaSans-Bold.ttf in Resources */,
+				A100010A0000000000000001 /* PlusJakartaSans-Medium.ttf in Resources */,
+				A100010B0000000000000001 /* PlusJakartaSans-Regular.ttf in Resources */,
+				A100010C0000000000000001 /* PlusJakartaSans-SemiBold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -261,7 +317,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = ShabadSetuMobile/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
@@ -269,13 +325,13 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.example.$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.shabadsetumobile;
 				PRODUCT_NAME = ShabadSetuMobile;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -291,20 +347,20 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				INFOPLIST_FILE = ShabadSetuMobile/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.example.$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.shabadsetumobile;
 				PRODUCT_NAME = ShabadSetuMobile;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;

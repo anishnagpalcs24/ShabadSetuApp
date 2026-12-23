@@ -18,7 +18,17 @@ node_modules/
 **/.vercel/
 **/android/.gradle/
 **/android/app/build/
+**/android/keystore.properties
+**/*.keystore
+**/*.jks
+!**/debug.keystore
 **/ios/Pods/
+**/ios/build/
+**/DerivedData/
+**/*.ipa
+**/*.xcarchive
+**/*.xcuserstate
+**/.xcode.env.local
 
 # Separate independent Website repository (isolated from ShabadSetuApp.git)
 ShabadSetu-Website/

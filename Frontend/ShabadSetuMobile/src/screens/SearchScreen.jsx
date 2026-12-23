@@ -9,6 +9,7 @@ import {
   BackHandler,
   FlatList,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -16,7 +17,10 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { useReader } from '../context/ReaderContext';
 import { searchOfflineByLanguage } from '../services/scriptureDb';
@@ -55,6 +59,7 @@ export const SearchScreen = ({ navigation, route }) => {
     punjlishFontSize,
     hindiTransliterationFontSize,
   } = useUserPreferences();
+  const insets = useSafeAreaInsets();
 
   const { navigateToAng } = useReader();
 
@@ -836,11 +841,23 @@ export const SearchScreen = ({ navigation, route }) => {
         ListFooterComponent={renderFooter()}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          Platform.OS === 'ios' && {
+            paddingBottom: Math.max(insets.bottom, 10) + 92,
+          },
+        ]}
       />
 
       {showKeyboard && language === 'punjabi' ? (
-        <View style={styles.keyboardDock}>
+        <View
+          style={[
+            styles.keyboardDock,
+            Platform.OS === 'ios' && {
+              paddingBottom: Math.max(insets.bottom, 10) + 74,
+            },
+          ]}
+        >
           <PunjabiKeyboard
             onKeyPress={handleKeyboardPress}
             onBackspace={handleKeyboardBackspace}
@@ -852,7 +869,14 @@ export const SearchScreen = ({ navigation, route }) => {
       ) : null}
 
       {showKeyboard && language === 'hindi' ? (
-        <View style={styles.keyboardDock}>
+        <View
+          style={[
+            styles.keyboardDock,
+            Platform.OS === 'ios' && {
+              paddingBottom: Math.max(insets.bottom, 10) + 74,
+            },
+          ]}
+        >
           <HindiKeyboard
             onKeyPress={handleKeyboardPress}
             onBackspace={handleKeyboardBackspace}

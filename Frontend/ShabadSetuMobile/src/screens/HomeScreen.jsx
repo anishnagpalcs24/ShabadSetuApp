@@ -3,6 +3,7 @@ import {
   BackHandler,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -69,10 +70,10 @@ const GraphicMedallion = ({ source, size, radius, isDark }) => (
         borderRadius: radius,
         backgroundColor: isDark
           ? 'rgba(214, 179, 100, 0.14)'
-          : 'rgba(158, 115, 48, 0.08)',
+          : '#FBF7EE',
         borderColor: isDark
           ? 'rgba(214, 179, 100, 0.48)'
-          : 'rgba(158, 115, 48, 0.34)',
+          : 'rgba(158, 115, 48, 0.38)',
       },
     ]}
   >
@@ -81,7 +82,9 @@ const GraphicMedallion = ({ source, size, radius, isDark }) => (
         styles.medallionInnerClip,
         {
           borderRadius: Math.max(8, radius - 3),
-          borderColor: 'rgba(158, 115, 48, 0.22)',
+          borderColor: isDark
+            ? 'rgba(158, 115, 48, 0.22)'
+            : 'rgba(158, 115, 48, 0.26)',
         },
       ]}
     >
@@ -111,7 +114,12 @@ const SectionLabel = ({
 }) => (
   <View style={styles.sectionHeaderRow}>
     <View style={styles.sectionTitleGroup}>
-      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+      <Text
+        style={[
+          styles.sectionLabel,
+          { color: isDark ? colors.textSecondary : '#3A4F45' },
+        ]}
+      >
         {title}
       </Text>
       <View
@@ -371,7 +379,7 @@ export const HomeScreen = ({ navigation }) => {
   const themeAccentGold = isDark ? darkGold : colors.accent || '#9E7330';
   const cardGoldBorder = isDark
     ? 'rgba(214, 179, 100, 0.28)'
-    : 'rgba(158, 115, 48, 0.22)';
+    : 'rgba(158, 115, 48, 0.26)';
 
   const rawSehajPct = Math.min(
     100,
@@ -413,7 +421,12 @@ export const HomeScreen = ({ navigation }) => {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         style={[styles.flexOne, { backgroundColor: colors.background }]}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          Platform.OS === 'ios' && {
+            paddingBottom: Math.max(insets.bottom, 10) + 92,
+          },
+        ]}
       >
         {/* ============================================ */}
         {/* 1. TOP HERO — Edge-to-Edge Golden Temple */}
@@ -696,13 +709,17 @@ export const HomeScreen = ({ navigation }) => {
                   styles.searchSubmitBtn,
                   {
                     backgroundColor: isDark ? darkGold : colors.primary,
+                    borderWidth: isDark ? 0 : 1,
+                    borderColor: isDark
+                      ? 'transparent'
+                      : 'rgba(158, 115, 48, 0.45)',
                     opacity: pressed ? 0.82 : 1,
                   },
                 ]}
               >
                 <IconArrowRight
                   size={16}
-                  color={isDark ? colors.heroStart || '#06162E' : colors.onPrimary}
+                  color={isDark ? colors.heroStart || '#06162E' : '#F2D68B'}
                 />
               </Pressable>
             </View>
@@ -917,11 +934,11 @@ export const HomeScreen = ({ navigation }) => {
                         >
                           <Stop
                             offset="0%"
-                            stopColor={themeAccentGold}
-                            stopOpacity={isDark ? 0.11 : 0.06}
+                            stopColor={isDark ? themeAccentGold : '#D9BE87'}
+                            stopOpacity={isDark ? 0.11 : 0.16}
                           />
                           <Stop
-                            offset="55%"
+                            offset="60%"
                             stopColor={colors.surface}
                             stopOpacity={0}
                           />
@@ -984,6 +1001,7 @@ export const HomeScreen = ({ navigation }) => {
               onPress={openReading}
               style={({ pressed }) => [
                 styles.resumeFeatureCard,
+                !isDark && styles.resumeFeatureCardLight,
                 lightElevation,
                 {
                   backgroundColor: colors.surface,
@@ -991,7 +1009,7 @@ export const HomeScreen = ({ navigation }) => {
                     ? themeAccentGold
                     : isDark
                     ? 'rgba(214, 179, 100, 0.48)'
-                    : 'rgba(158, 115, 48, 0.36)',
+                    : 'rgba(158, 115, 48, 0.34)',
                   opacity: pressed ? 0.9 : 1,
                 },
               ]}
@@ -1012,8 +1030,8 @@ export const HomeScreen = ({ navigation }) => {
                   >
                     <Stop
                       offset="0%"
-                      stopColor={themeAccentGold}
-                      stopOpacity={isDark ? 0.14 : 0.08}
+                      stopColor={isDark ? themeAccentGold : '#DFC58E'}
+                      stopOpacity={isDark ? 0.14 : 0.14}
                     />
                     <Stop
                       offset="45%"
@@ -1023,7 +1041,7 @@ export const HomeScreen = ({ navigation }) => {
                     <Stop
                       offset="100%"
                       stopColor={themeAccentGold}
-                      stopOpacity={isDark ? 0.09 : 0.05}
+                      stopOpacity={isDark ? 0.09 : 0.08}
                     />
                   </LinearGradient>
                 </Defs>
@@ -1038,9 +1056,10 @@ export const HomeScreen = ({ navigation }) => {
                 style={[
                   styles.resumeThumbWrap,
                   {
+                    borderWidth: isDark ? StyleSheet.hairlineWidth : 1,
                     borderColor: isDark
                       ? 'rgba(214, 179, 100, 0.34)'
-                      : 'rgba(158, 115, 48, 0.28)',
+                      : 'rgba(158, 115, 48, 0.42)',
                   },
                 ]}
               >
@@ -1050,38 +1069,40 @@ export const HomeScreen = ({ navigation }) => {
                   style={styles.resumeThumb}
                   accessibilityLabel="Sri Guru Granth Sahib Ji"
                 />
-                <Svg
-                  pointerEvents="none"
-                  width="100%"
-                  height="100%"
-                  style={StyleSheet.absoluteFill}
-                >
-                  <Defs>
-                    <LinearGradient
-                      id="pothiFadeRight"
-                      x1="62%"
-                      y1="0%"
-                      x2="100%"
-                      y2="0%"
-                    >
-                      <Stop
-                        offset="0%"
-                        stopColor={colors.surface}
-                        stopOpacity={0}
-                      />
-                      <Stop
-                        offset="100%"
-                        stopColor={colors.surface}
-                        stopOpacity={0.92}
-                      />
-                    </LinearGradient>
-                  </Defs>
-                  <Rect
+                {isDark ? (
+                  <Svg
+                    pointerEvents="none"
                     width="100%"
                     height="100%"
-                    fill="url(#pothiFadeRight)"
-                  />
-                </Svg>
+                    style={StyleSheet.absoluteFill}
+                  >
+                    <Defs>
+                      <LinearGradient
+                        id="pothiFadeRight"
+                        x1="62%"
+                        y1="0%"
+                        x2="100%"
+                        y2="0%"
+                      >
+                        <Stop
+                          offset="0%"
+                          stopColor={colors.surface}
+                          stopOpacity={0}
+                        />
+                        <Stop
+                          offset="100%"
+                          stopColor={colors.surface}
+                          stopOpacity={0.92}
+                        />
+                      </LinearGradient>
+                    </Defs>
+                    <Rect
+                      width="100%"
+                      height="100%"
+                      fill="url(#pothiFadeRight)"
+                    />
+                  </Svg>
+                ) : null}
               </View>
 
               <View style={styles.resumeFeatureContent}>
@@ -1115,30 +1136,34 @@ export const HomeScreen = ({ navigation }) => {
                 </View>
 
                 <View style={styles.resumeProgressRow}>
-                  <View
-                    style={[
-                      styles.resumeProgressTrack,
-                      {
-                        backgroundColor: isDark
-                          ? 'rgba(255, 255, 255, 0.14)'
-                          : colors.surface_2 || '#EFE9DB',
-                      },
-                    ]}
-                  >
                     <View
                       style={[
-                        styles.resumeProgressFill,
+                        styles.resumeProgressTrack,
                         {
-                          width: `${paathProgressBarPct}%`,
-                          backgroundColor: themeAccentGold,
+                          backgroundColor: isDark
+                            ? 'rgba(255, 255, 255, 0.14)'
+                            : 'rgba(30, 70, 57, 0.10)',
                         },
                       ]}
-                    />
-                  </View>
+                    >
+                      <View
+                        style={[
+                          styles.resumeProgressFill,
+                          {
+                            width: `${paathProgressBarPct}%`,
+                            backgroundColor: isDark
+                              ? themeAccentGold
+                              : colors.primary,
+                          },
+                        ]}
+                      />
+                    </View>
                   <Text
                     style={[
                       styles.resumeProgressPctText,
-                      { color: colors.textSecondary },
+                      {
+                        color: isDark ? colors.textSecondary : colors.primary,
+                      },
                     ]}
                   >
                     {paathDisplayPct}
@@ -1151,6 +1176,10 @@ export const HomeScreen = ({ navigation }) => {
                   styles.resumePlayBtn,
                   {
                     backgroundColor: isDark ? darkGold : colors.primary,
+                    borderWidth: isDark ? 0 : 1,
+                    borderColor: isDark
+                      ? 'transparent'
+                      : 'rgba(158, 115, 48, 0.48)',
                   },
                 ]}
               >
@@ -1159,7 +1188,7 @@ export const HomeScreen = ({ navigation }) => {
                   color={
                     isDark
                       ? colors.heroStart || '#06162E'
-                      : colors.onPrimary || '#FFFFFF'
+                      : '#F2D68B'
                   }
                 />
               </View>
@@ -1202,7 +1231,7 @@ export const HomeScreen = ({ navigation }) => {
                           resizeMode="cover"
                           style={[
                             styles.discoverSanctuaryBg,
-                            { opacity: isDark ? 0.45 : 0.22 },
+                            { opacity: isDark ? 0.45 : 0.34 },
                           ]}
                         />
                         <Svg
@@ -1226,12 +1255,12 @@ export const HomeScreen = ({ navigation }) => {
                               <Stop
                                 offset="58%"
                                 stopColor={colors.surface}
-                                stopOpacity={isDark ? 0.72 : 0.80}
+                                stopOpacity={isDark ? 0.72 : 0.82}
                               />
                               <Stop
                                 offset="100%"
                                 stopColor={colors.surface}
-                                stopOpacity={isDark ? 0.38 : 0.48}
+                                stopOpacity={isDark ? 0.38 : 0.34}
                               />
                             </LinearGradient>
                           </Defs>
@@ -1265,7 +1294,7 @@ export const HomeScreen = ({ navigation }) => {
                             <Stop
                               offset="100%"
                               stopColor={themeAccentGold}
-                              stopOpacity={isDark ? 0.14 : 0.12}
+                              stopOpacity={isDark ? 0.14 : 0.16}
                             />
                           </LinearGradient>
                         </Defs>
@@ -1273,6 +1302,12 @@ export const HomeScreen = ({ navigation }) => {
                           d="M0,76 C55,70 110,48 175,8 L175,76 Z"
                           fill="url(#libraryWaveGrad)"
                         />
+                        {!isDark ? (
+                          <Path
+                            d="M42,76 C92,66 135,44 175,24 L175,76 Z"
+                            fill="rgba(30, 70, 57, 0.05)"
+                          />
+                        ) : null}
                       </Svg>
                     ) : null}
 
@@ -1282,20 +1317,16 @@ export const HomeScreen = ({ navigation }) => {
                         {
                           backgroundColor: isDark
                             ? 'rgba(255, 255, 255, 0.04)'
-                            : colors.iconBg,
+                            : '#183D30',
                           borderColor: isDark
                             ? 'rgba(214, 179, 100, 0.28)'
-                            : colors.iconBorder || colors.border_2,
+                            : 'rgba(158, 115, 48, 0.50)',
                         },
                       ]}
                     >
                       <ItemIcon
                         size={19}
-                        color={
-                          isDark
-                            ? darkGold
-                            : colors.cardIcon || colors.onPrimary
-                        }
+                        color={isDark ? darkGold : '#EDD085'}
                       />
                     </View>
 
@@ -1333,16 +1364,18 @@ export const HomeScreen = ({ navigation }) => {
                             stroke={
                               isDark
                                 ? 'rgba(255, 255, 255, 0.14)'
-                                : 'rgba(158, 115, 48, 0.20)'
+                                : 'rgba(158, 115, 48, 0.18)'
                             }
                             strokeWidth={PROGRESS_RING_STROKE}
-                            fill="none"
+                            fill={
+                              isDark ? 'none' : 'rgba(158, 115, 48, 0.05)'
+                            }
                           />
                           <Circle
                             cx={PROGRESS_RING_SIZE / 2}
                             cy={PROGRESS_RING_SIZE / 2}
                             r={PROGRESS_RING_RADIUS}
-                            stroke={themeAccentGold}
+                            stroke={isDark ? themeAccentGold : colors.primary}
                             strokeWidth={PROGRESS_RING_STROKE}
                             strokeDasharray={`${PROGRESS_RING_CIRCUMFERENCE} ${PROGRESS_RING_CIRCUMFERENCE}`}
                             strokeDashoffset={progressRingOffset}
@@ -1356,7 +1389,9 @@ export const HomeScreen = ({ navigation }) => {
                           style={[
                             styles.progressRingLabel,
                             {
-                              color: colors.heading || colors.text,
+                              color: isDark
+                                ? colors.heading || colors.text
+                                : colors.primary,
                               fontSize:
                                 sehajDisplayPct.length >= 4 ? 9.5 : 10.5,
                             },
@@ -1439,23 +1474,58 @@ export const HomeScreen = ({ navigation }) => {
                     {isDark ? (
                       <ToolIcon size={22} color={darkGold} />
                     ) : (
-                      <View
-                        style={[
-                          styles.toolIconCircle,
-                          {
-                            backgroundColor:
-                              colors.iconBgSoft || colors.primaryLight,
-                          },
-                        ]}
-                      >
-                        <ToolIcon size={18} color={colors.primary} />
-                      </View>
+                      <>
+                        <Svg
+                          pointerEvents="none"
+                          width="100%"
+                          height="100%"
+                          style={StyleSheet.absoluteFill}
+                        >
+                          <Defs>
+                            <LinearGradient
+                              id={`toolSheen-${tool.id}`}
+                              x1="0%"
+                              y1="0%"
+                              x2="100%"
+                              y2="100%"
+                            >
+                              <Stop
+                                offset="0%"
+                                stopColor="#D9BE87"
+                                stopOpacity={0.14}
+                              />
+                              <Stop
+                                offset="65%"
+                                stopColor={colors.surface}
+                                stopOpacity={0}
+                              />
+                            </LinearGradient>
+                          </Defs>
+                          <Rect
+                            width="100%"
+                            height="100%"
+                            fill={`url(#toolSheen-${tool.id})`}
+                          />
+                        </Svg>
+                        <View
+                          style={[
+                            styles.toolIconCircle,
+                            {
+                              backgroundColor: '#EDF4F0',
+                              borderColor: 'rgba(30, 70, 57, 0.18)',
+                            },
+                          ]}
+                        >
+                          <ToolIcon size={18} color={colors.primary} />
+                        </View>
+                      </>
                     )}
 
                     <Text
                       numberOfLines={1}
                       style={[
                         styles.toolTitle,
+                        !isDark && styles.toolTitleLight,
                         { color: colors.heading || colors.text },
                       ]}
                     >
@@ -1482,7 +1552,11 @@ export const HomeScreen = ({ navigation }) => {
         pinned
         style={[
           styles.pinnedAdWrap,
+          !isDark && styles.pinnedAdWrapLight,
           { backgroundColor: colors.background },
+          Platform.OS === 'ios' && {
+            marginBottom: Math.max(insets.bottom, 10) + 74,
+          },
         ]}
       />
 
@@ -1586,11 +1660,11 @@ const styles = StyleSheet.create({
   },
 
   lightElevation: {
-    elevation: 2,
-    shadowColor: '#162D24',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
+    elevation: 3,
+    shadowColor: '#1E3A2F',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
   },
 
   flexOne: {
@@ -1603,6 +1677,11 @@ const styles = StyleSheet.create({
 
   pinnedAdWrap: {
     width: '100%',
+  },
+
+  pinnedAdWrapLight: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(158, 115, 48, 0.22)',
   },
 
   sectionsStack: {
@@ -1987,6 +2066,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 
+  resumeFeatureCardLight: {
+    paddingLeft: SPACING.sm,
+    gap: SPACING.md,
+  },
+
   resumeThumbWrap: {
     width: 78,
     height: 66,
@@ -2140,9 +2224,10 @@ const styles = StyleSheet.create({
   },
 
   toolIconCircle: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: RADII.full,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2155,6 +2240,10 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.uiMedium,
     fontSize: 12,
     textAlign: 'center',
+  },
+
+  toolTitleLight: {
+    fontFamily: FONTS.uiSemiBold,
   },
 
   // Error

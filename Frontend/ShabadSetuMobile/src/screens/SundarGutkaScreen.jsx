@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,7 +10,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { BUNDLED_BANIS_META } from '../data/nitnem';
@@ -24,6 +28,7 @@ const CATEGORIES = ['All', 'Nitnem', 'Stotras', 'Savaiye', 'Other'];
 
 export const SundarGutkaScreen = ({ navigation }) => {
   const { colors, isDark } = useUserPreferences();
+  const insets = useSafeAreaInsets();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
@@ -68,7 +73,12 @@ export const SundarGutkaScreen = ({ navigation }) => {
         keyExtractor={(item) => String(item.id)}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          Platform.OS === 'ios' && {
+            paddingBottom: Math.max(insets.bottom, 10) + 92,
+          },
+        ]}
         ListHeaderComponent={
           <View>
             {/* Page Heading */}
