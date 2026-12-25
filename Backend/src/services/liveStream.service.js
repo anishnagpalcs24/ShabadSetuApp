@@ -5,8 +5,156 @@ import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_STREAM_STATUSES = new Set(["scheduled", "live", "ended"]);
 const MAX_THUMBNAIL_BYTES = 1_500_000; // 1.5 MB
+
+let ytSyncPromise = null;
+let lastYtSyncAt = 0;
+
+export async function fetchYouTubeBroadcastState(
+  videoId,
+  {
+    fetchImpl = fetch,
+    apiKey = process.env.YOUTUBE_API_KEY || "",
+    timeoutMs = 5000,
+  } = {}
+) {
+  const cleanId = String(videoId || "").trim();
+  if (!YOUTUBE_VIDEO_ID_REGEX.test(cleanId)) {
+    return { known: false, ended: false, endedAt: null, reason: "invalid_video_id" };
+  }
+
+  // Optional YouTube Data API v3 check when configured
+  if (apiKey) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const apiRes = await fetchImpl(
+        `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails,snippet&id=${encodeURIComponent(
+          cleanId
+        )}&key=${encodeURIComponent(apiKey)}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (apiRes.ok) {
+        const apiJson = await apiRes.json();
+        const item = apiJson?.items?.[0];
+        if (!item) {
+          return {
+            known: true,
+            ended: true,
+            endedAt: null,
+            reason: "YouTube broadcast unavailable or removed",
+          };
+        }
+        const liveContent = item?.snippet?.liveBroadcastContent;
+        const actualEndTime = item?.liveStreamingDetails?.actualEndTime || null;
+        if (actualEndTime || (liveContent === "none" && item?.liveStreamingDetails)) {
+          return {
+            known: true,
+            ended: true,
+            endedAt: actualEndTime,
+            reason: "YouTube live broadcast ended",
+          };
+        }
+        if (liveContent === "live" || liveContent === "upcoming") {
+          return { known: true, ended: false, endedAt: null, reason: liveContent };
+        }
+      }
+    } catch {
+      // Fall through to watch-page check below
+    }
+  }
+
+  // Zero-key YouTube watch page check
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetchImpl(
+      `https://www.youtube.com/watch?v=${encodeURIComponent(cleanId)}&hl=en&bpctr=9999999999`,
+      {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      return {
+        known: false,
+        ended: false,
+        endedAt: null,
+        reason: `youtube_http_${res.status}`,
+      };
+    }
+
+    const html = await res.text();
+    if (!html || html.includes("consent.youtube.com")) {
+      return { known: false, ended: false, endedAt: null, reason: "youtube_consent_gate" };
+    }
+
+    const broadcastMatch = /"liveBroadcastDetails"\s*:\s*\{([^}]+)\}/.exec(html);
+    if (broadcastMatch) {
+      const block = broadcastMatch[1];
+      const liveNowMatch = /"isLiveNow"\s*:\s*(true|false)/.exec(block);
+      const endTsMatch = /"endTimestamp"\s*:\s*"([^"]+)"/.exec(block);
+
+      if (liveNowMatch?.[1] === "true") {
+        return { known: true, ended: false, endedAt: null, reason: "live" };
+      }
+      if (liveNowMatch?.[1] === "false" && endTsMatch?.[1]) {
+        return {
+          known: true,
+          ended: true,
+          endedAt: endTsMatch[1],
+          reason: "YouTube broadcast endTimestamp recorded",
+        };
+      }
+    }
+
+    // Never auto-end scheduled/upcoming streams before going live
+    if (/"isUpcoming"\s*:\s*true/.test(html)) {
+      return { known: true, ended: false, endedAt: null, reason: "upcoming" };
+    }
+
+    const playabilityMatch =
+      /"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"([^"]+)"(?:[^}]*"reason"\s*:\s*"([^"]*)")?/.exec(
+        html
+      );
+    if (playabilityMatch) {
+      const pStatus = String(playabilityMatch[1] || "").trim();
+      const pReason = String(playabilityMatch[2] || "").trim();
+      if (
+        pStatus === "LIVE_STREAM_OFFLINE" ||
+        /this live event has ended|live stream offline|video is unavailable|video has been removed|private video/i.test(
+          pReason
+        )
+      ) {
+        return {
+          known: true,
+          ended: true,
+          endedAt: null,
+          reason: pReason || `YouTube status: ${pStatus}`,
+        };
+      }
+    }
+
+    return { known: false, ended: false, endedAt: null, reason: "indeterminate" };
+  } catch (err) {
+    return {
+      known: false,
+      ended: false,
+      endedAt: null,
+      reason: err?.name === "AbortError" ? "youtube_timeout" : err?.message || "fetch_failed",
+    };
+  }
+}
 
 const ALLOWED_IMAGE_SIGNATURES = {
   "image/jpeg": (buf) =>
@@ -444,6 +592,9 @@ export const liveStreamService = {
   },
 
   async updateStream(id, payload, { admin, ipAddress = null }) {
+    if (!UUID_REGEX.test(String(id || "").trim())) {
+      throw new AppError("Valid live stream ID is required.", 400);
+    }
     const existingRes = await db.query(
       `SELECT * FROM live_streams WHERE id = $1 LIMIT 1`,
       [id]
@@ -594,28 +745,135 @@ export const liveStreamService = {
     return { stream: rows[0], notificationDispatch };
   },
 
+  async syncEndedYouTubeStreams({
+    force = false,
+    minIntervalMs = 25000,
+    fetchImpl = fetch,
+  } = {}) {
+    const nowMs = Date.now();
+    if (!force && lastYtSyncAt > 0 && nowMs - lastYtSyncAt < minIntervalMs) {
+      return { skipped: true, checked: 0, endedCount: 0, endedStreams: [] };
+    }
+    if (ytSyncPromise) {
+      return ytSyncPromise;
+    }
+
+    ytSyncPromise = (async () => {
+      try {
+        const { rows: liveRows } = await db.query(
+          `
+          SELECT id, title, youtube_video_id, started_at
+          FROM live_streams
+          WHERE status = 'live'
+            AND youtube_video_id IS NOT NULL
+            AND BTRIM(youtube_video_id) <> ''
+          `
+        );
+
+        lastYtSyncAt = Date.now();
+
+        if (!liveRows || liveRows.length === 0) {
+          return { skipped: false, checked: 0, endedCount: 0, endedStreams: [] };
+        }
+
+        const checks = await Promise.allSettled(
+          liveRows.map(async (row) => {
+            const state = await fetchYouTubeBroadcastState(row.youtube_video_id, {
+              fetchImpl,
+            });
+            return { row, state };
+          })
+        );
+
+        const endedStreams = [];
+        for (const outcome of checks) {
+          if (outcome.status !== "fulfilled") continue;
+          const { row, state } = outcome.value;
+          if (!state?.ended) continue;
+
+          const parsedEndDate = state.endedAt ? new Date(state.endedAt) : null;
+          const endedIso =
+            parsedEndDate && !Number.isNaN(parsedEndDate.getTime())
+              ? parsedEndDate.toISOString()
+              : null;
+
+          const { rows: updatedRows } = await db.query(
+            `
+            UPDATE live_streams
+            SET
+              status = 'ended',
+              ended_at = COALESCE($2::timestamptz, CURRENT_TIMESTAMP),
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = $1 AND status = 'live'
+            RETURNING *
+            `,
+            [row.id, endedIso]
+          );
+
+          if (updatedRows[0]) {
+            endedStreams.push(updatedRows[0]);
+            await expireLiveStreamNotifications(row.id);
+            await recordAdminAudit({
+              adminId: null,
+              adminEmail: "system@shabadsetu.org",
+              adminRole: "system",
+              action: "live_stream.auto_ended",
+              targetType: "live_stream",
+              targetId: row.id,
+              details: {
+                title: updatedRows[0].title,
+                youtubeVideoId: row.youtube_video_id,
+                reason: state.reason,
+                endedAt: updatedRows[0].ended_at,
+              },
+              ipAddress: null,
+            });
+            logger.info(
+              `Auto-ended YouTube stream ${updatedRows[0].title} (${row.youtube_video_id}): ${state.reason}`
+            );
+          }
+        }
+
+        return {
+          skipped: false,
+          checked: liveRows.length,
+          endedCount: endedStreams.length,
+          endedStreams,
+        };
+      } finally {
+        ytSyncPromise = null;
+      }
+    })();
+
+    return ytSyncPromise;
+  },
+
   async endStream(id, { admin, ipAddress = null }) {
+    if (!UUID_REGEX.test(String(id || "").trim())) {
+      throw new AppError("Valid live stream ID is required.", 400);
+    }
+
     const { rows } = await db.query(
       `
       UPDATE live_streams
       SET
         status = 'ended',
-        ended_at = CURRENT_TIMESTAMP,
+        ended_at = COALESCE(ended_at, CURRENT_TIMESTAMP),
         updated_by = $2,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
       RETURNING *
       `,
-      [id, admin.id]
+      [id, admin?.id || null]
     );
     if (!rows[0]) {
       throw new AppError("Live stream record not found.", 404);
     }
 
     await recordAdminAudit({
-      adminId: admin.id,
-      adminEmail: admin.email,
-      adminRole: admin.role,
+      adminId: admin?.id || null,
+      adminEmail: admin?.email || null,
+      adminRole: admin?.role || null,
       action: "live_stream.ended",
       targetType: "live_stream",
       targetId: id,
@@ -629,6 +887,9 @@ export const liveStreamService = {
   },
 
   async deleteStream(id, { admin, ipAddress = null }) {
+    if (!UUID_REGEX.test(String(id || "").trim())) {
+      throw new AppError("Valid live stream ID is required.", 400);
+    }
     const existingRes = await db.query(
       `SELECT id, title, status FROM live_streams WHERE id = $1 LIMIT 1`,
       [id]

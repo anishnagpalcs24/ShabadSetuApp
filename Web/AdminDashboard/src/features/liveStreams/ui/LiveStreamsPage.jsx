@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   Edit3,
@@ -6,6 +6,7 @@ import {
   ImagePlus,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Square,
   Trash2,
@@ -84,6 +85,7 @@ const EMPTY_STREAM_FORM = {
   description: "",
   youtubeUrl: "",
   thumbnailUrl: "",
+  initialThumbnailUrl: "",
   status: "scheduled",
   scheduledStartAt: "",
   isFeatured: true,
@@ -102,6 +104,7 @@ export function LiveStreamsPage() {
   const [confirmEnd, setConfirmEnd] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [uploadingThumb, setUploadingThumb] = useState(false);
+  const [syncingYouTube, setSyncingYouTube] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitLockRef = useRef(false);
 
@@ -109,6 +112,15 @@ export function LiveStreamsPage() {
     () => streams.find((s) => s.status === "live") || null,
     [streams]
   );
+
+  // Auto-poll live stream status while any stream is live so YouTube auto-end updates the UI automatically
+  useEffect(() => {
+    if (!activeLiveStream) return undefined;
+    const timer = window.setInterval(() => {
+      reload({ silent: true });
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [activeLiveStream, reload]);
   const scheduledStreams = useMemo(
     () => streams.filter((s) => s.status === "scheduled"),
     [streams]
@@ -170,12 +182,14 @@ export function LiveStreamsPage() {
     const hasCustomThumb =
       row.thumbnail_url && row.thumbnail_url !== autoYtThumb;
 
+    const nextThumb = hasCustomThumb ? row.thumbnail_url : "";
     setForm({
       id: row.id,
       title: row.title || "",
       description: row.description || "",
       youtubeUrl: row.youtube_url || "",
-      thumbnailUrl: hasCustomThumb ? row.thumbnail_url : "",
+      thumbnailUrl: nextThumb,
+      initialThumbnailUrl: nextThumb,
       status: row.status || "scheduled",
       scheduledStartAt: toLocalDateTimeInputValue(row.scheduled_start_at),
       isFeatured: row.is_featured !== false,
@@ -232,17 +246,21 @@ export function LiveStreamsPage() {
     submitLockRef.current = true;
     setBusy(true);
     try {
+      const trimmedThumb = form.thumbnailUrl.trim();
       const payload = {
         title: form.title.trim(),
         description: form.description.trim(),
         youtubeUrl: form.youtubeUrl.trim(),
-        thumbnailUrl: form.thumbnailUrl.trim(),
         status: form.status,
         scheduledStartAt: form.scheduledStartAt
           ? new Date(form.scheduledStartAt).toISOString()
           : null,
         isFeatured: form.isFeatured,
       };
+
+      if (!form.id || trimmedThumb !== String(form.initialThumbnailUrl || "").trim()) {
+        payload.thumbnailUrl = trimmedThumb;
+      }
 
       if (form.id) {
         const res = await liveStreamsService.update(form.id, payload);
@@ -297,46 +315,95 @@ export function LiveStreamsPage() {
     }
   };
 
-  const handleConfirmEndStream = async () => {
-    if (!confirmEnd) return;
-    setBusy(true);
+  const handleSyncYouTube = async () => {
+    if (syncingYouTube) return;
+    setSyncingYouTube(true);
     try {
-      await liveStreamsService.end(confirmEnd.id);
-      toast.success(`Broadcast "${confirmEnd.title}" has been ended.`);
+      const res = await liveStreamsService.syncYouTube();
+      const endedCount = Number(res?.youtubeSync?.endedCount || 0);
+      if (endedCount > 0) {
+        toast.success(
+          `${endedCount} YouTube broadcast(s) had ended and were automatically closed.`
+        );
+      } else {
+        toast.info("Checked YouTube broadcast status — all active streams are up to date.");
+      }
+      reload({ silent: true });
+    } catch (err) {
+      toast.error(err.message || "Failed to sync YouTube status.");
+    } finally {
+      setSyncingYouTube(false);
+    }
+  };
+
+  const handleConfirmEndStream = async () => {
+    if (!confirmEnd || submitLockRef.current) return;
+    submitLockRef.current = true;
+    setBusy(true);
+    const target = confirmEnd;
+    try {
+      await liveStreamsService.end(target.id);
+      toast.success(`Broadcast "${target.title}" has been ended.`);
       setConfirmEnd(null);
+      if (previewId === target.id) {
+        setPreviewId(null);
+      }
       reload();
     } catch (err) {
       toast.error(err.message);
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
 
   const handleConfirmDeleteStream = async () => {
-    if (!confirmDelete) return;
+    if (!confirmDelete || submitLockRef.current) return;
+    submitLockRef.current = true;
     setBusy(true);
+    const target = confirmDelete;
     try {
-      await liveStreamsService.remove(confirmDelete.id);
-      toast.success(`Stream "${confirmDelete.title}" removed.`);
+      await liveStreamsService.remove(target.id);
+      toast.success(`Stream "${target.title}" removed.`);
       setConfirmDelete(null);
+      if (previewId === target.id) {
+        setPreviewId(null);
+      }
       reload();
     } catch (err) {
       toast.error(err.message);
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
+
+  const previewEndTarget =
+    selectedPreviewStream?.status === "live"
+      ? selectedPreviewStream
+      : activeLiveStream;
 
   return (
     <div className="stack">
       <PageHero
         title="Live Streams"
-        subtitle="Manage YouTube Live streams, schedule upcoming broadcasts, and control live playback state"
+        subtitle="Manage YouTube Live streams, schedule upcoming broadcasts, and auto-sync ended YouTube events"
         actions={
-          <button type="button" className="btn ac-add-btn" onClick={openAddModal}>
-            <Plus size={16} />
-            <span>Add Stream</span>
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={syncingYouTube}
+              onClick={handleSyncYouTube}
+            >
+              <RefreshCw size={15} />
+              <span>{syncingYouTube ? "Checking..." : "Sync YouTube"}</span>
+            </button>
+            <button type="button" className="btn ac-add-btn" onClick={openAddModal}>
+              <Plus size={16} />
+              <span>Add Stream</span>
+            </button>
+          </div>
         }
       />
 
@@ -435,12 +502,12 @@ export function LiveStreamsPage() {
                   <ExternalLink size={13} />
                 </a>
               ) : null}
-              {activeLiveStream ? (
+              {previewEndTarget ? (
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
                   disabled={busy}
-                  onClick={() => setConfirmEnd(activeLiveStream)}
+                  onClick={() => setConfirmEnd(previewEndTarget)}
                 >
                   <Square size={12} />
                   <span>End Live Stream</span>

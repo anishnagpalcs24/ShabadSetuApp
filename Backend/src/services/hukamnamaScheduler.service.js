@@ -1,5 +1,6 @@
 import db, { withTransaction } from "../config/db.js";
 import notificationService from "./notification.service.js";
+import liveStreamService from "./liveStream.service.js";
 import logger from "../utils/logger.js";
 
 const DEFAULT_HUKAMNAMA_TITLE = "Today's Hukamnama is here 🙏";
@@ -348,7 +349,10 @@ export const ensureTodayHukamnamaSynced = async ({
 
   syncPromise = (async () => {
     try {
-      await notificationService.processScheduledNotifications();
+      await Promise.allSettled([
+        notificationService.processScheduledNotifications(),
+        liveStreamService.syncEndedYouTubeStreams({ minIntervalMs: 25000 }),
+      ]);
       const result = await runDailyHukamnamaCheck({ now });
       lastSyncCheckAt = Date.now();
       return result;

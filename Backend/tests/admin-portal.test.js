@@ -10,7 +10,10 @@ import hukamnamaScheduler from "../src/services/hukamnamaScheduler.service.js";
 import analyticsService from "../src/services/analytics.service.js";
 import { requireAdmin, requireModule, requireRole } from "../src/middleware/adminAuth.js";
 import adminPortalService from "../src/services/adminPortal.service.js";
-import liveStreamService, { parseYouTubeUrl } from "../src/services/liveStream.service.js";
+import liveStreamService, {
+  fetchYouTubeBroadcastState,
+  parseYouTubeUrl,
+} from "../src/services/liveStream.service.js";
 import { normalizeAllowedModules } from "../src/constants/adminModules.js";
 import fcmService from "../src/services/fcm.service.js";
 import { getAdminCookieOptions } from "../src/services/adminAuth.service.js";
@@ -766,7 +769,7 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
     const queries = [];
 
     const streamRowLive = {
-      id: "stream-uuid-live-1",
+      id: "11111111-1111-4111-8111-111111111111",
       title: "Asa Di Vaar Live Samagam",
       description: "Live Kirtan from Sri Harmandir Sahib Hall",
       youtube_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -781,7 +784,7 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
 
     const streamRowScheduled = {
       ...streamRowLive,
-      id: "stream-uuid-sched-2",
+      id: "22222222-2222-4222-8222-222222222222",
       status: "scheduled",
       started_at: null,
     };
@@ -887,5 +890,106 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
         "https://shabadsetuadmin.vercel.app"
       );
     });
+  });
+
+  test("24. YouTube broadcast detector & syncEndedYouTubeStreams auto-end finished broadcasts while protecting live/upcoming ones", async () => {
+    const liveHtml =
+      '<html><script>"liveBroadcastDetails":{"isLiveNow":true,"startTimestamp":"2026-12-25T05:00:00+00:00"}</script></html>';
+    const endedHtml =
+      '<html><script>"liveBroadcastDetails":{"isLiveNow":false,"startTimestamp":"2026-12-25T05:27:45+00:00","endTimestamp":"2026-12-25T10:42:53+00:00"},"playabilityStatus":{"status":"OK","reason":"This live event has ended."</script></html>';
+    const upcomingHtml =
+      '<html><script>"isUpcoming":true,"playabilityStatus":{"status":"LIVE_STREAM_OFFLINE","reason":"Premieres soon"}</script></html>';
+
+    const sLive = await fetchYouTubeBroadcastState("vW3KTGMJPw8", {
+      apiKey: "",
+      fetchImpl: async () => ({ ok: true, status: 200, text: async () => liveHtml }),
+    });
+    assert.equal(sLive.ended, false);
+
+    const sEnded = await fetchYouTubeBroadcastState("vW3KTGMJPw8", {
+      apiKey: "",
+      fetchImpl: async () => ({ ok: true, status: 200, text: async () => endedHtml }),
+    });
+    assert.equal(sEnded.ended, true);
+    assert.equal(sEnded.endedAt, "2026-12-25T10:42:53+00:00");
+
+    const sUpcoming = await fetchYouTubeBroadcastState("jfKfPfyJRdk", {
+      apiKey: "",
+      fetchImpl: async () => ({ ok: true, status: 200, text: async () => upcomingHtml }),
+    });
+    assert.equal(sUpcoming.ended, false);
+
+    const sFail = await fetchYouTubeBroadcastState("vW3KTGMJPw8", {
+      apiKey: "",
+      fetchImpl: async () => ({ ok: false, status: 429, text: async () => "" }),
+    });
+    assert.equal(sFail.known, false);
+    assert.equal(sFail.ended, false);
+
+    // Invalid UUID fails with clean 400 AppError instead of Postgres 500
+    await assert.rejects(
+      () =>
+        liveStreamService.endStream("not-a-uuid", {
+          admin: { id: "11111111-1111-4111-8111-111111111111", email: "a@b.c", role: "super_admin" },
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    const origQuery = db.query.bind(db);
+    const queries = [];
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      queries.push({ sql: s, params });
+      if (s.includes("FROM live_streams") && s.includes("status = 'live'")) {
+        return {
+          rows: [
+            { id: "33333333-3333-4333-8333-333333333333", title: "Live Broadcast", youtube_video_id: "aaaaaaaaaaa" },
+            { id: "44444444-4444-4444-8444-444444444444", title: "Finished Broadcast", youtube_video_id: "vW3KTGMJPw8" },
+          ],
+        };
+      }
+      if (s.includes("UPDATE live_streams") && s.includes("status = 'ended'")) {
+        return {
+          rows: [
+            {
+              id: params[0],
+              title: "Finished Broadcast",
+              status: "ended",
+              ended_at: params[1],
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    };
+
+    try {
+      const syncOut = await liveStreamService.syncEndedYouTubeStreams({
+        force: true,
+        fetchImpl: async (url) => ({
+          ok: true,
+          status: 200,
+          text: async () => (String(url).includes("vW3KTGMJPw8") ? endedHtml : liveHtml),
+        }),
+      });
+
+      assert.equal(syncOut.checked, 2);
+      assert.equal(syncOut.endedCount, 1);
+      assert.equal(syncOut.endedStreams[0].id, "44444444-4444-4444-8444-444444444444");
+
+      const expireNotifQuery = queries.find((q) =>
+        q.sql.includes("UPDATE notifications") && q.sql.includes("expires_at = CURRENT_TIMESTAMP")
+      );
+      assert.ok(expireNotifQuery);
+      assert.deepEqual(expireNotifQuery.params, ["44444444-4444-4444-8444-444444444444"]);
+
+      const auditInsert = queries.find((q) =>
+        q.sql.includes("INSERT INTO admin_audit_logs")
+      );
+      assert.ok(auditInsert);
+      assert.equal(auditInsert.params[3], "live_stream.auto_ended");
+    } finally {
+      db.query = origQuery;
+    }
   });
 });

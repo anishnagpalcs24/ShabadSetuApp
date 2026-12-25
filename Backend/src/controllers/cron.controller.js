@@ -1,6 +1,7 @@
 import env from "../config/env.js";
 import hukamnamaScheduler from "../services/hukamnamaScheduler.service.js";
 import notificationService from "../services/notification.service.js";
+import liveStreamService from "../services/liveStream.service.js";
 import AppError from "../utils/app-error.js";
 import { sendSuccess } from "../utils/api-response.js";
 
@@ -25,11 +26,14 @@ export const runDailyHukamnamaCron = async (req, res, next) => {
   try {
     verifyCronAuthorization(req);
 
-    const [hukamnamaResult, scheduledCount] = await Promise.all([
+    const [hukamnamaResult, scheduledCount, youtubeSync] = await Promise.all([
       hukamnamaScheduler.runDailyHukamnamaCheck({
         forceWindow: req.query.forceWindow === "true",
       }),
       notificationService.processScheduledNotifications(),
+      liveStreamService
+        .syncEndedYouTubeStreams({ force: true })
+        .catch(() => null),
     ]);
 
     return sendSuccess(res, {
@@ -38,6 +42,7 @@ export const runDailyHukamnamaCron = async (req, res, next) => {
       data: {
         hukamnama: hukamnamaResult,
         scheduledNotificationsProcessed: scheduledCount,
+        youtubeSync,
       },
     });
   } catch (error) {

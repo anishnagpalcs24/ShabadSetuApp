@@ -54,6 +54,7 @@ import {
   deleteAdminStream,
   endAdminStream,
   listAdminStreams,
+  syncAdminStreams,
   updateAdminStream,
   uploadStreamThumbnail,
 } from "../controllers/liveStream.controller.js";
@@ -146,6 +147,7 @@ router.patch(
 // Live Stream Management
 router.get("/live-streams", requireModule("live_streams"), listAdminStreams);
 router.post("/live-streams", requireModule("live_streams"), createAdminStream);
+router.post("/live-streams/sync", requireModule("live_streams"), syncAdminStreams);
 router.post(
   "/live-streams/thumbnail",
   requireModule("live_streams"),

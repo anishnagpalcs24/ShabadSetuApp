@@ -23,6 +23,11 @@ export const liveStreamsService = {
       method: "POST",
     }),
 
+  syncYouTube: () =>
+    apiRequest("/admin/live-streams/sync", {
+      method: "POST",
+    }),
+
   remove: (id) =>
     apiRequest(`/admin/live-streams/${id}`, {
       method: "DELETE",

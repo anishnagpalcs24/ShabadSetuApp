@@ -20,6 +20,7 @@ import {
 } from "./adminAuth.service.js";
 import env from "../config/env.js";
 import analyticsService from "./analytics.service.js";
+import liveStreamService from "./liveStream.service.js";
 import AppError from "../utils/app-error.js";
 
 const BCRYPT_ROUNDS = 12;
@@ -37,6 +38,10 @@ export const adminPortalService = {
   async getDashboardOverview({ days = 30, requesterRole = "admin" } = {}) {
     const safeDays = Math.min(Math.max(Number(days) || 30, 1), 365);
     const isSuperAdmin = requesterRole === "super_admin";
+
+    await liveStreamService
+      .syncEndedYouTubeStreams({ minIntervalMs: 25000 })
+      .catch(() => null);
 
     const [
       usersStatsRes,

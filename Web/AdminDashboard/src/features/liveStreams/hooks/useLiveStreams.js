@@ -7,17 +7,23 @@ export function useLiveStreams() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = await liveStreamsService.list();
       setStreams(data?.streams || []);
       setLiveKirtanAudio(data?.liveKirtanAudio || null);
     } catch (err) {
-      setError(err.message || "Failed to load live streams.");
+      if (!silent) {
+        setError(err.message || "Failed to load live streams.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 

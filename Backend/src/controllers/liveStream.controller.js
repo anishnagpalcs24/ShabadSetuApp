@@ -3,13 +3,40 @@ import { sendSuccess } from "../utils/api-response.js";
 
 export const listAdminStreams = async (req, res, next) => {
   try {
+    const syncResult = await liveStreamService
+      .syncEndedYouTubeStreams({
+        force: req.query.sync === "true",
+        minIntervalMs: 15000,
+      })
+      .catch(() => null);
     const data = await liveStreamService.listStreams({
       status: req.query.status,
     });
     return sendSuccess(res, {
       statusCode: 200,
       message: "Live streams fetched",
-      data,
+      data: { ...data, youtubeSync: syncResult },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const syncAdminStreams = async (req, res, next) => {
+  try {
+    const syncResult = await liveStreamService.syncEndedYouTubeStreams({
+      force: true,
+    });
+    const data = await liveStreamService.listStreams({
+      status: req.query.status,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message:
+        syncResult.endedCount > 0
+          ? `${syncResult.endedCount} ended YouTube stream(s) closed automatically`
+          : "YouTube live status synced",
+      data: { ...data, youtubeSync: syncResult },
     });
   } catch (error) {
     next(error);
@@ -110,6 +137,9 @@ export const uploadStreamThumbnail = async (req, res, next) => {
 
 export const getPublicActiveLiveStreams = async (req, res, next) => {
   try {
+    await liveStreamService
+      .syncEndedYouTubeStreams({ minIntervalMs: 25000 })
+      .catch(() => null);
     const streams = await liveStreamService.getPublicActiveStreams();
     return sendSuccess(res, {
       statusCode: 200,
