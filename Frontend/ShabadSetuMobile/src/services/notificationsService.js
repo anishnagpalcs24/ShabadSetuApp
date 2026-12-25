@@ -9,7 +9,22 @@ const DEVICE_TOKEN_STORAGE_KEY = '@shabadsetu_mobile_device_token';
 const NOTIFICATIONS_CACHE_KEY = '@shabadsetu_notifications_cache';
 const NOTIFIED_IDS_KEY = '@shabadsetu_notified_ids';
 const LOCAL_READ_IDS_KEY = '@shabadsetu_local_read_notification_ids';
-const NOTIFICATION_CHANNEL_ID = 'shabadsetu-updates';
+const NOTIFICATION_CHANNEL_ID = 'shabadsetu-general';
+const LEGACY_NOTIFICATION_CHANNEL_ID = 'shabadsetu-updates';
+
+async function ensureNotificationChannels() {
+  if (!notifee?.createChannel) return;
+  await notifee.createChannel({
+    id: NOTIFICATION_CHANNEL_ID,
+    name: 'ShabadSetu Updates & Hukamnama',
+    importance: AndroidImportance.HIGH,
+  });
+  await notifee.createChannel({
+    id: LEGACY_NOTIFICATION_CHANNEL_ID,
+    name: 'ShabadSetu General Notifications',
+    importance: AndroidImportance.HIGH,
+  });
+}
 
 let cachedDeviceId = null;
 let cachedDeviceToken = null;
@@ -177,11 +192,66 @@ export function getFirebaseMessagingModule() {
         NativeModules?.RNFBAppModule,
     );
     if (!hasNativeFirebase) {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('[Notifications] Native Firebase app module is not registered.');
+      }
       return null;
     }
     const mod = require('@react-native-firebase/messaging');
-    return mod?.default || mod || null;
-  } catch {
+    const legacyFactory = mod?.default || mod;
+    if (typeof legacyFactory === 'function') {
+      return legacyFactory;
+    }
+    // @react-native-firebase/messaging v27+ exposes modular functions (getMessaging, getToken, ...)
+    if (typeof mod?.getMessaging === 'function') {
+      return () => {
+        const instance = mod.getMessaging();
+        if (!instance) return null;
+        return {
+          getToken: opts =>
+            typeof mod.getToken === 'function'
+              ? mod.getToken(instance, opts)
+              : instance.getToken(opts),
+          hasPermission: () =>
+            typeof mod.hasPermission === 'function'
+              ? mod.hasPermission(instance)
+              : instance.hasPermission(),
+          requestPermission: perms =>
+            typeof mod.requestPermission === 'function'
+              ? mod.requestPermission(instance, perms)
+              : instance.requestPermission(perms),
+          registerDeviceForRemoteMessages: () =>
+            typeof mod.registerDeviceForRemoteMessages === 'function'
+              ? mod.registerDeviceForRemoteMessages(instance)
+              : instance.registerDeviceForRemoteMessages(),
+          onTokenRefresh: listener =>
+            typeof mod.onTokenRefresh === 'function'
+              ? mod.onTokenRefresh(instance, listener)
+              : instance.onTokenRefresh(listener),
+          onMessage: listener =>
+            typeof mod.onMessage === 'function'
+              ? mod.onMessage(instance, listener)
+              : instance.onMessage(listener),
+          onNotificationOpenedApp: listener =>
+            typeof mod.onNotificationOpenedApp === 'function'
+              ? mod.onNotificationOpenedApp(instance, listener)
+              : instance.onNotificationOpenedApp(listener),
+          getInitialNotification: () =>
+            typeof mod.getInitialNotification === 'function'
+              ? mod.getInitialNotification(instance)
+              : instance.getInitialNotification(),
+          setBackgroundMessageHandler: handler =>
+            typeof mod.setBackgroundMessageHandler === 'function'
+              ? mod.setBackgroundMessageHandler(instance, handler)
+              : instance.setBackgroundMessageHandler(handler),
+        };
+      };
+    }
+    return null;
+  } catch (err) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.warn('[Notifications] Failed loading Firebase messaging:', err?.message || err);
+    }
     return null;
   }
 }
@@ -190,10 +260,16 @@ export async function getDeviceFcmToken() {
   try {
     const messagingFactory = getFirebaseMessagingModule();
     if (typeof messagingFactory !== 'function') {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('[Notifications] Firebase messaging factory unavailable.');
+      }
       return null;
     }
     const messaging = messagingFactory();
     if (!messaging || typeof messaging.getToken !== 'function') {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('[Notifications] Firebase messaging getToken method unavailable.');
+      }
       return null;
     }
     if (typeof messaging.hasPermission === 'function') {
@@ -205,9 +281,17 @@ export async function getDeviceFcmToken() {
     if (typeof messaging.registerDeviceForRemoteMessages === 'function') {
       await messaging.registerDeviceForRemoteMessages().catch(() => {});
     }
-    const token = await messaging.getToken().catch(() => null);
+    const token = await messaging.getToken().catch(err => {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('[Notifications] messaging.getToken() failed:', err?.code || '', err?.message || err);
+      }
+      return null;
+    });
     return token && String(token).trim() ? String(token).trim() : null;
-  } catch {
+  } catch (err) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.warn('[Notifications] getDeviceFcmToken error:', err?.message || err);
+    }
     return null;
   }
 }
@@ -223,13 +307,7 @@ export async function ensureAndroidNotificationPermission() {
       }
     }
 
-    if (notifee?.createChannel) {
-      await notifee.createChannel({
-        id: NOTIFICATION_CHANNEL_ID,
-        name: 'ShabadSetu Updates & Hukamnama',
-        importance: AndroidImportance.HIGH,
-      });
-    }
+    await ensureNotificationChannels();
 
     return true;
   } catch {
@@ -344,13 +422,7 @@ export async function displayForegroundPushNotice(remoteMessage) {
       remoteMessage?.notification?.body || remoteMessage?.data?.body || '';
     if (!body && !title) return;
 
-    if (notifee?.createChannel) {
-      await notifee.createChannel({
-        id: NOTIFICATION_CHANNEL_ID,
-        name: 'ShabadSetu Updates & Hukamnama',
-        importance: AndroidImportance.HIGH,
-      });
-    }
+    await ensureNotificationChannels();
 
     await notifee.displayNotification({
       id: remoteMessage?.data?.notificationId

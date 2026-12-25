@@ -285,4 +285,45 @@ describe('Mobile Notifications and Feedback integration', () => {
       }),
     );
   });
+
+  test('adapts @react-native-firebase/messaging v27 modular exports when fetching FCM token', async () => {
+    let resolvedToken = null;
+    let getSpy = null;
+    try {
+      jest.isolateModules(() => {
+        const isolatedRn = require('react-native');
+        getSpy = jest
+          .spyOn(isolatedRn.TurboModuleRegistry, 'get')
+          .mockImplementation(name =>
+            name === 'NativeRNFBTurboApp' ? { mock: true } : null,
+          );
+
+        jest.doMock('@react-native-firebase/messaging', () => {
+          const fakeInstance = { app: { name: '[DEFAULT]' } };
+          return {
+            getMessaging: jest.fn(() => fakeInstance),
+            getToken: jest.fn(async inst =>
+              inst === fakeInstance ? 'fcm_modular_v27_token_123' : null,
+            ),
+            hasPermission: jest.fn(async () => 1),
+            requestPermission: jest.fn(async () => 1),
+            registerDeviceForRemoteMessages: jest.fn(async () => undefined),
+          };
+        });
+
+        const {
+          getDeviceFcmToken,
+          getFirebaseMessagingModule,
+        } = require('../src/services/notificationsService');
+
+        const factory = getFirebaseMessagingModule();
+        expect(typeof factory).toBe('function');
+        resolvedToken = getDeviceFcmToken();
+      });
+
+      await expect(resolvedToken).resolves.toBe('fcm_modular_v27_token_123');
+    } finally {
+      getSpy?.mockRestore?.();
+    }
+  });
 });

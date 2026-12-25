@@ -1,4 +1,5 @@
 import React from 'react';
+import { ScrollView } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { UserPreferencesProvider } from '../src/context/UserPreferencesContext';
 import { SpecialLiveStreamSection } from '../src/components/SpecialLiveStreamSection';
@@ -155,7 +156,7 @@ describe('SpecialLiveStreamSection & HomeScreen Conditional Carousel', () => {
     const getDots = () =>
       renderer.root.findAll(
         node =>
-          typeof node.type === 'string' &&
+          typeof node.props?.onPress === 'function' &&
           String(node.props?.accessibilityLabel || '').startsWith('Live stream '),
       );
 
@@ -165,7 +166,7 @@ describe('SpecialLiveStreamSection & HomeScreen Conditional Carousel', () => {
     expect(dots[1].props.accessibilityState.selected).toBe(false);
 
     // Horizontal ScrollView configures partial-card snap interval & stops auto-slide on drag
-    const scrollView = renderer.root.findByType('ScrollView');
+    const scrollView = renderer.root.findAllByType(ScrollView)[0];
     expect(scrollView.props.horizontal).toBe(true);
     expect(scrollView.props.snapToInterval).toBeGreaterThan(240);
 
@@ -195,7 +196,7 @@ describe('SpecialLiveStreamSection & HomeScreen Conditional Carousel', () => {
     // Open View All modal and tap a live stream inside it
     const viewAllBtn = renderer.root.find(
       node =>
-        typeof node.type === 'string' &&
+        typeof node.props?.onPress === 'function' &&
         node.props?.accessibilityLabel === 'View all active live streams',
     );
     await act(async () => {
@@ -206,7 +207,7 @@ describe('SpecialLiveStreamSection & HomeScreen Conditional Carousel', () => {
     // Tapping a card or play button opens that exact stream
     const playBtn = renderer.root.findAll(
       node =>
-        typeof node.type === 'string' &&
+        typeof node.props?.onPress === 'function' &&
         node.props?.accessibilityLabel === 'Play Asa Di Vaar Samagam',
     )[0];
     await act(async () => {
@@ -257,7 +258,7 @@ describe('SpecialLiveStreamSection & HomeScreen Conditional Carousel', () => {
 
     const streamCard = renderer.root.find(
       node =>
-        typeof node.type === 'string' &&
+        typeof node.props?.onPress === 'function' &&
         node.props?.accessibilityLabel === 'Anish Nagpal, Live Now',
     );
     await act(async () => {
