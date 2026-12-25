@@ -1,8 +1,5 @@
-const DEFAULT_PROD_API = "https://shabad-setu-app.vercel.app/api/v1";
-
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "/api/v1" : DEFAULT_PROD_API);
+  import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
 let memoryCsrfToken = "";
 

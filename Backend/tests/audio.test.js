@@ -39,23 +39,26 @@ describe("Audio Paath Feature - Catalogue and Service Tests", () => {
     assert.equal(mool.audio_url, "https://ik.imagekit.io/anish03/shabadsetu-audio/mool-mantra.mp3");
   });
 
-  test("2. Un-uploaded Banis (Rehras Sahib) are marked unavailable by default", () => {
+  test("2. Rehras Sahib recording has its verified ImageKit URL and is available", () => {
     const rehras = INITIAL_AUDIO_CATALOG.find((b) => b.slug === "rehras-sahib");
     assert.ok(rehras, "Rehras Sahib entry must exist in catalogue");
-    assert.equal(rehras.is_available, false, "Rehras Sahib must be unavailable until audio is uploaded");
-    assert.equal(rehras.audio_url, null);
+    assert.equal(rehras.is_available, true, "Rehras Sahib must be marked available with verified audio URL");
+    assert.ok(
+      rehras.audio_url && rehras.audio_url.startsWith("https://ik.imagekit.io/anish03/shabadsetu-audio/rehras-sahib"),
+      "Rehras Sahib must have an ImageKit audio URL"
+    );
   });
 
-  test("3. audioService.getCatalog returns all banis and correct available count of 8", async () => {
+  test("3. audioService.getCatalog returns all 9 banis and matching available count", async () => {
     const catalog = await audioService.getCatalog();
     assert.ok(Array.isArray(catalog.banis), "Catalogue banis must be an array");
     assert.equal(catalog.total, 9);
-    assert.equal(catalog.available_count, 8, "Exactly 8 recordings should be available");
+    assert.equal(catalog.available_count, 9, "All 9 recordings should be available");
   });
 
   test("4. audioService.getCatalog({ onlyAvailable: true }) filters only playable recordings", async () => {
     const catalog = await audioService.getCatalog({ onlyAvailable: true });
-    assert.equal(catalog.banis.length, 8);
+    assert.equal(catalog.banis.length, 9);
     for (const bani of catalog.banis) {
       assert.equal(bani.is_available, true);
       assert.ok(bani.audio_url);

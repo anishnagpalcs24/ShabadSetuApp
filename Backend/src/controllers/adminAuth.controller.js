@@ -136,10 +136,14 @@ export const resetAdminPassword = async (req, res, next) => {
 export const getCurrentAdmin = async (req, res, next) => {
   try {
     const profile = await adminAuthService.getMe(req.admin.id);
+    const csrfToken = String(req.cookies?.[ADMIN_CSRF_COOKIE] || "").trim() || null;
     return sendSuccess(res, {
       statusCode: 200,
       message: "Admin profile fetched",
-      data: { admin: profile },
+      data: {
+        admin: profile,
+        ...(csrfToken ? { csrfToken } : {}),
+      },
     });
   } catch (error) {
     next(error);

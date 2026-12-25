@@ -33,6 +33,7 @@ test("iGranth Integration - Complete Single-Provider Tests", async (t) => {
     };
 
     const service = new IgranthService();
+    service.apiKey = service.apiKey || "test-igranth-apikey";
     const result = await service.getAng(1, "G");
     assert.ok(capturedUrl.includes("/ang/1/g/G"));
     assert.ok(capturedUrl.includes("apikey="));

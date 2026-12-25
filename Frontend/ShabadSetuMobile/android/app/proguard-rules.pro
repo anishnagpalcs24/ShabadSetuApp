@@ -30,6 +30,11 @@
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.android.ump.** { *; }
 
+# Keep React Native Firebase / FCM messaging classes intact
+-keep class io.invertase.firebase.** { *; }
+-dontwarn io.invertase.firebase.**
+-keep class com.google.firebase.messaging.** { *; }
+
 # Common OkHttp / Okio optional warnings
 -dontwarn okhttp3.**
 -dontwarn okio.**

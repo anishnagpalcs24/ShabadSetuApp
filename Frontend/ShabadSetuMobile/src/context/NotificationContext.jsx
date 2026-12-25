@@ -9,9 +9,12 @@ import React, {
 import { AppState } from 'react-native';
 import notifee, { EventType } from '@notifee/react-native';
 import {
+  displayForegroundPushNotice,
   ensureAndroidNotificationPermission,
+  fetchActiveLiveStreams,
   fetchMobileNotifications,
   fetchPublishedAppContent,
+  getFirebaseMessagingModule,
   markAllNotificationsRead,
   markNotificationRead,
   notifyUnseenUnreadItems,
@@ -36,6 +39,18 @@ const TAB_TARGET = {
   AudioLibrary: { screen: 'AudioTab' },
 };
 
+const parsePushActionParams = data => {
+  const raw = data?.action_params ?? data?.actionParams;
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
 export function navigateForNotification(
   navigationRef,
   actionRoute,
@@ -47,6 +62,21 @@ export function navigateForNotification(
   }
 
   const route = String(actionRoute || 'Notifications').trim();
+  const streamUrl =
+    actionParams?.youtubeUrl || actionParams?.streamUrl || null;
+
+  if (
+    route === 'LiveStream' ||
+    route === 'LiveStreamPlayer' ||
+    actionParams?.streamId ||
+    streamUrl
+  ) {
+    navigationRef.navigate('LiveStreamPlayer', {
+      ...actionParams,
+      ...(streamUrl ? { youtubeUrl: streamUrl } : {}),
+    });
+    return;
+  }
 
   if (TAB_ROUTES[route]) {
     const tabConfig = TAB_TARGET[route];
@@ -59,6 +89,7 @@ export function navigateForNotification(
 
   const allowedStackRoutes = [
     'Notifications',
+    'LiveStreamPlayer',
     'Hukamnama',
     'Seva',
     'Nitnem',
@@ -83,6 +114,16 @@ export const NotificationProvider = ({ children, navigationRef }) => {
   const [error, setError] = useState('');
   const [publishedContent, setPublishedContent] = useState([]);
   const [runtimeConfig, setRuntimeConfig] = useState({});
+  const [activeLiveStreams, setActiveLiveStreams] = useState([]);
+
+  const refreshLiveStreams = useCallback(async () => {
+    try {
+      const streams = await fetchActiveLiveStreams();
+      setActiveLiveStreams(Array.isArray(streams) ? streams : []);
+    } catch {
+      // Optional live stream banner failure is silent
+    }
+  }, []);
 
   const refreshNotifications = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {
@@ -165,10 +206,11 @@ export const NotificationProvider = ({ children, navigationRef }) => {
     const bootstrap = async () => {
       await ensureAndroidNotificationPermission().catch(() => false);
       await registerDeviceWithBackend().catch(() => null);
-      if (active) {
-        refreshNotifications();
-        refreshPublishedContent();
-      }
+      if (!active) return;
+
+      refreshNotifications();
+      refreshPublishedContent();
+      refreshLiveStreams();
 
       if (notifee?.onForegroundEvent) {
         const unsubNotifee = notifee.onForegroundEvent(({ type, detail }) => {
@@ -181,12 +223,85 @@ export const NotificationProvider = ({ children, navigationRef }) => {
             navigateForNotification(
               navigationRef,
               d.action_route || d.actionRoute || 'Notifications',
+              parsePushActionParams(d),
             );
           }
         });
         if (typeof unsubNotifee === 'function') {
           unsubscribeFns.push(unsubNotifee);
         }
+      }
+
+      try {
+        const messagingFactory = getFirebaseMessagingModule();
+        const messaging =
+          typeof messagingFactory === 'function' ? messagingFactory() : null;
+
+        if (messaging) {
+          if (typeof messaging.onTokenRefresh === 'function') {
+            const unsubRefresh = messaging.onTokenRefresh(nextToken => {
+              if (nextToken) {
+                registerDeviceWithBackend({ fcmToken: nextToken }).catch(
+                  () => {},
+                );
+              }
+            });
+            if (typeof unsubRefresh === 'function') {
+              unsubscribeFns.push(unsubRefresh);
+            }
+          }
+
+          if (typeof messaging.onMessage === 'function') {
+            const unsubMsg = messaging.onMessage(async remoteMessage => {
+              await displayForegroundPushNotice(remoteMessage);
+              if (active) {
+                refreshNotifications({ silent: true });
+              }
+            });
+            if (typeof unsubMsg === 'function') {
+              unsubscribeFns.push(unsubMsg);
+            }
+          }
+
+          if (typeof messaging.onNotificationOpenedApp === 'function') {
+            const unsubOpened = messaging.onNotificationOpenedApp(
+              remoteMessage => {
+                const d = remoteMessage?.data || {};
+                if (d.notificationId) {
+                  markAsRead(String(d.notificationId)).catch(() => {});
+                }
+                navigateForNotification(
+                  navigationRef,
+                  d.action_route || d.actionRoute || 'Notifications',
+                  parsePushActionParams(d),
+                );
+              },
+            );
+            if (typeof unsubOpened === 'function') {
+              unsubscribeFns.push(unsubOpened);
+            }
+          }
+
+          if (typeof messaging.getInitialNotification === 'function') {
+            messaging
+              .getInitialNotification()
+              .then(remoteMessage => {
+                if (!remoteMessage || !active) return;
+                const d = remoteMessage?.data || {};
+                if (d.notificationId) {
+                  markAsRead(String(d.notificationId)).catch(() => {});
+                }
+                navigateForNotification(
+                  navigationRef,
+                  d.action_route || d.actionRoute || 'Notifications',
+                  parsePushActionParams(d),
+                );
+              })
+              .catch(() => {});
+          }
+        }
+      } catch {
+        // Non-fatal if Firebase native config (google-services.json) is not yet attached
       }
     };
 
@@ -196,11 +311,13 @@ export const NotificationProvider = ({ children, navigationRef }) => {
       if (state === 'active') {
         refreshNotifications({ silent: true });
         refreshPublishedContent();
+        refreshLiveStreams();
       }
     });
 
     const syncInterval = setInterval(() => {
       refreshNotifications({ silent: true });
+      refreshLiveStreams();
     }, 20000);
     if (typeof syncInterval.unref === 'function') {
       syncInterval.unref();
@@ -214,7 +331,13 @@ export const NotificationProvider = ({ children, navigationRef }) => {
         if (typeof fn === 'function') fn();
       });
     };
-  }, [markAsRead, navigationRef, refreshNotifications, refreshPublishedContent]);
+  }, [
+    markAsRead,
+    navigationRef,
+    refreshLiveStreams,
+    refreshNotifications,
+    refreshPublishedContent,
+  ]);
 
   const value = useMemo(
     () => ({
@@ -224,8 +347,10 @@ export const NotificationProvider = ({ children, navigationRef }) => {
       error,
       publishedContent,
       runtimeConfig,
+      activeLiveStreams,
       refreshNotifications,
       refreshPublishedContent,
+      refreshLiveStreams,
       markAsRead,
       markAllAsRead,
       handleOpenNotification,
@@ -237,8 +362,10 @@ export const NotificationProvider = ({ children, navigationRef }) => {
       error,
       publishedContent,
       runtimeConfig,
+      activeLiveStreams,
       refreshNotifications,
       refreshPublishedContent,
+      refreshLiveStreams,
       markAsRead,
       markAllAsRead,
       handleOpenNotification,
@@ -262,8 +389,10 @@ export function useNotifications() {
       error: '',
       publishedContent: [],
       runtimeConfig: {},
+      activeLiveStreams: [],
       refreshNotifications: async () => {},
       refreshPublishedContent: async () => {},
+      refreshLiveStreams: async () => {},
       markAsRead: async () => {},
       markAllAsRead: async () => {},
       handleOpenNotification: async () => {},

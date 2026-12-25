@@ -69,6 +69,9 @@ function getTypeMeta(type) {
     case 'hukamnama':
       return { label: 'HUKAMNAMA', Icon: IconSparkles };
 
+    case 'live_stream':
+      return { label: 'LIVE STREAM', Icon: IconSparkles };
+
     case 'app_update':
       return { label: 'APP UPDATE', Icon: IconRefresh };
 
@@ -86,7 +89,10 @@ function getTypeMeta(type) {
   }
 }
 
-function getDestinationHint(route) {
+function getDestinationHint(route, typeKey) {
+  if (typeKey === 'live_stream') {
+    return 'Watch Live in App';
+  }
   switch (route) {
     case 'Hukamnama':
       return "Read Today's Hukamnama";
@@ -167,13 +173,14 @@ export const NotificationsScreen = ({ navigation }) => {
       };
 
   const visibleNotifications = useMemo(() => {
-    const hukamnamaOnly = notifications.filter(
-      item => (item.type || item.notification_type) === 'hukamnama',
-    );
+    const supported = notifications.filter(item => {
+      const t = item.type || item.notification_type;
+      return t === 'hukamnama' || t === 'live_stream';
+    });
     if (filterMode === 'unread') {
-      return hukamnamaOnly.filter(item => !item.is_read);
+      return supported.filter(item => !item.is_read);
     }
-    return hukamnamaOnly;
+    return supported;
   }, [filterMode, notifications]);
 
   const sections = useMemo(() => {
@@ -202,10 +209,23 @@ export const NotificationsScreen = ({ navigation }) => {
       await markAsRead(item.id);
     }
 
+    const typeKey = item.type || item.notification_type;
+    const streamUrl =
+      item.action_params?.youtubeUrl || item.action_params?.streamUrl;
+    if (typeKey === 'live_stream' && (streamUrl || item.action_params?.streamId)) {
+      navigateForNotification(navigation, 'LiveStreamPlayer', {
+        ...(item.action_params || {}),
+        title: item.action_params?.title || item.title,
+        description: item.action_params?.description || item.message || item.body,
+        thumbnailUrl: item.action_params?.thumbnailUrl || item.image_url,
+        ...(streamUrl ? { youtubeUrl: String(streamUrl) } : {}),
+      });
+      return;
+    }
+
     const route =
       item.action_route ||
-      (item.type === 'hukamnama' ||
-      item.notification_type === 'hukamnama'
+      (typeKey === 'hukamnama'
         ? 'Hukamnama'
         : null);
 
@@ -233,10 +253,11 @@ export const NotificationsScreen = ({ navigation }) => {
 
     const message = item.message || item.body || '';
 
-    const destination = item.action_route &&
-      item.action_route !== 'Notifications'
-      ? getDestinationHint(item.action_route)
-      : '';
+    const destination =
+      typeKey === 'live_stream' ||
+      (item.action_route && item.action_route !== 'Notifications')
+        ? getDestinationHint(item.action_route, typeKey)
+        : '';
 
     const isSacredHighlight =
       !isDark && (typeKey === 'hukamnama' || typeKey === 'seva');

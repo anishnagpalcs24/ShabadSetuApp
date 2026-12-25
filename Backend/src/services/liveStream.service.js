@@ -61,6 +61,10 @@ export const parseYouTubeUrl = (rawUrl) => {
       videoId = parsed.pathname.slice("/live/".length).split("/")[0];
     } else if (parsed.pathname.startsWith("/embed/")) {
       videoId = parsed.pathname.slice("/embed/".length).split("/")[0];
+    } else if (parsed.pathname.startsWith("/shorts/")) {
+      videoId = parsed.pathname.slice("/shorts/".length).split("/")[0];
+    } else if (parsed.pathname.startsWith("/v/")) {
+      videoId = parsed.pathname.slice("/v/".length).split("/")[0];
     }
   } else {
     throw new AppError("URL must belong to youtube.com or youtu.be.", 400);
@@ -324,7 +328,16 @@ export const liveStreamService = {
       `
       SELECT
         id, title, description, youtube_url, youtube_video_id,
-        stream_url, thumbnail_url, status, scheduled_start_at,
+        stream_url,
+        COALESCE(
+          NULLIF(BTRIM(thumbnail_url), ''),
+          CASE
+            WHEN youtube_video_id IS NOT NULL AND BTRIM(youtube_video_id) <> ''
+            THEN 'https://img.youtube.com/vi/' || youtube_video_id || '/hqdefault.jpg'
+            ELSE NULL
+          END
+        ) AS thumbnail_url,
+        status, scheduled_start_at,
         started_at, is_featured
       FROM live_streams
       WHERE status IN ('live', 'scheduled')
@@ -470,13 +483,24 @@ export const liveStreamService = {
         ? validateDirectStreamUrl(payload.streamUrl)
         : current.stream_url;
 
+    const youtubeDefaultThumb = yt.youtubeVideoId
+      ? `https://img.youtube.com/vi/${yt.youtubeVideoId}/hqdefault.jpg`
+      : null;
+    const isPreviousAutoYtThumb =
+      typeof current.thumbnail_url === "string" &&
+      current.thumbnail_url.startsWith("https://img.youtube.com/vi/");
+
     const nextThumb =
       payload.thumbnailUrl !== undefined
         ? payload.thumbnailUrl
-          ? sanitizeThumbnailUrl(payload.thumbnailUrl)
-          : yt.youtubeVideoId
-          ? `https://img.youtube.com/vi/${yt.youtubeVideoId}/hqdefault.jpg`
-          : null
+          ? isPreviousAutoYtThumb &&
+            yt.youtubeVideoId !== current.youtube_video_id &&
+            payload.thumbnailUrl === current.thumbnail_url
+            ? youtubeDefaultThumb
+            : sanitizeThumbnailUrl(payload.thumbnailUrl)
+          : youtubeDefaultThumb
+        : isPreviousAutoYtThumb || !current.thumbnail_url
+        ? youtubeDefaultThumb
         : current.thumbnail_url;
 
     let nextScheduled = current.scheduled_start_at;

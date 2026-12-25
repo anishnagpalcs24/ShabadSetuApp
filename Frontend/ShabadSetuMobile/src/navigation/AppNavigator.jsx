@@ -29,6 +29,7 @@ import { HukamnamaScreen } from '../screens/HukamnamaScreen';
 import { SimranCounterScreen } from '../screens/SimranCounterScreen';
 import { SevaScreen } from '../screens/SevaScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
+import { LiveStreamPlayerScreen } from '../screens/LiveStreamPlayerScreen';
 import { FeedbackScreen } from '../screens/FeedbackScreen';
 
 import { MiniPlayer } from '../components/MiniPlayer';
@@ -411,6 +412,12 @@ export const AppNavigator = () => {
         name="Notifications"
         component={NotificationsScreen}
         options={{ title: 'Notifications' }}
+      />
+
+      <RootStack.Screen
+        name="LiveStreamPlayer"
+        component={LiveStreamPlayerScreen}
+        options={{ headerShown: false }}
       />
 
       <RootStack.Screen

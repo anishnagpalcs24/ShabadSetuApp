@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   Edit3,
@@ -20,7 +20,10 @@ import StatusBadge from "../../../shared/components/StatusBadge.jsx";
 import ModalDialog from "../../../shared/components/ModalDialog.jsx";
 import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
-import { formatDateTime } from "../../../shared/utils/formatters.js";
+import {
+  formatDateTime,
+  toLocalDateTimeInputValue,
+} from "../../../shared/utils/formatters.js";
 
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
@@ -63,6 +66,10 @@ function extractYouTubeId(rawUrl) {
         id = parsed.pathname.slice("/live/".length).split("/")[0];
       } else if (parsed.pathname.startsWith("/embed/")) {
         id = parsed.pathname.slice("/embed/".length).split("/")[0];
+      } else if (parsed.pathname.startsWith("/shorts/")) {
+        id = parsed.pathname.slice("/shorts/".length).split("/")[0];
+      } else if (parsed.pathname.startsWith("/v/")) {
+        id = parsed.pathname.slice("/v/".length).split("/")[0];
       }
     }
     return id && YOUTUBE_ID_PATTERN.test(id) ? id : null;
@@ -96,6 +103,7 @@ export function LiveStreamsPage() {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitLockRef = useRef(false);
 
   const activeLiveStream = useMemo(
     () => streams.find((s) => s.status === "live") || null,
@@ -138,8 +146,14 @@ export function LiveStreamsPage() {
     ? form.thumbnailUrl ||
       (draftYouTubeId
         ? `https://img.youtube.com/vi/${draftYouTubeId}/hqdefault.jpg`
-        : selectedPreviewStream?.thumbnail_url || "")
-    : selectedPreviewStream?.thumbnail_url || "";
+        : selectedPreviewStream?.thumbnail_url ||
+          (selectedPreviewStream?.youtube_video_id
+            ? `https://img.youtube.com/vi/${selectedPreviewStream.youtube_video_id}/hqdefault.jpg`
+            : ""))
+    : selectedPreviewStream?.thumbnail_url ||
+      (selectedPreviewStream?.youtube_video_id
+        ? `https://img.youtube.com/vi/${selectedPreviewStream.youtube_video_id}/hqdefault.jpg`
+        : "");
   const previewTitle =
     selectedPreviewStream?.title || "No Active Broadcast Selected";
   const previewStatus = selectedPreviewStream?.status || "offline";
@@ -150,16 +164,20 @@ export function LiveStreamsPage() {
   };
 
   const openEditModal = (row) => {
+    const autoYtThumb = row.youtube_video_id
+      ? `https://img.youtube.com/vi/${row.youtube_video_id}/hqdefault.jpg`
+      : "";
+    const hasCustomThumb =
+      row.thumbnail_url && row.thumbnail_url !== autoYtThumb;
+
     setForm({
       id: row.id,
       title: row.title || "",
       description: row.description || "",
       youtubeUrl: row.youtube_url || "",
-      thumbnailUrl: row.thumbnail_url || "",
+      thumbnailUrl: hasCustomThumb ? row.thumbnail_url : "",
       status: row.status || "scheduled",
-      scheduledStartAt: row.scheduled_start_at
-        ? row.scheduled_start_at.slice(0, 16)
-        : "",
+      scheduledStartAt: toLocalDateTimeInputValue(row.scheduled_start_at),
       isFeatured: row.is_featured !== false,
     });
     setPreviewId(row.id);
@@ -210,6 +228,8 @@ export function LiveStreamsPage() {
 
   const handleSubmitStream = async (e) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setBusy(true);
     try {
       const payload = {
@@ -251,11 +271,14 @@ export function LiveStreamsPage() {
     } catch (err) {
       toast.error(err.message);
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
 
   const handleQuickStartLive = async (row) => {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setBusy(true);
     try {
       const res = await liveStreamsService.update(row.id, { status: "live" });
@@ -269,6 +292,7 @@ export function LiveStreamsPage() {
     } catch (err) {
       toast.error(err.message);
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
@@ -576,7 +600,7 @@ export function LiveStreamsPage() {
         title={form.id ? "Edit Live Stream" : "Add New Live Stream"}
       >
         <p className="ac-modal-sub">
-          Configure YouTube Live stream details, schedule, and verified thumbnail
+          Configure YouTube Live stream details and schedule (thumbnail is optional — uses the YouTube video thumbnail if omitted)
         </p>
 
         <form onSubmit={handleSubmitStream} className="stack">
@@ -648,19 +672,22 @@ export function LiveStreamsPage() {
 
           <div className="grid-2">
             <div className="field">
-              <label htmlFor="ls-thumb-url">Thumbnail URL</label>
+              <label htmlFor="ls-thumb-url">Thumbnail URL (Optional)</label>
               <input
                 id="ls-thumb-url"
                 className="input"
-                placeholder="Auto from YouTube or upload"
+                placeholder="Optional — uses YouTube thumbnail"
                 value={form.thumbnailUrl}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, thumbnailUrl: e.target.value }))
                 }
               />
+              <span className="field-hint">
+                Leave empty to automatically display the YouTube video thumbnail.
+              </span>
             </div>
             <div className="field">
-              <label htmlFor="ls-thumb-file">Upload Thumbnail</label>
+              <label htmlFor="ls-thumb-file">Upload Thumbnail (Optional)</label>
               <label
                 htmlFor="ls-thumb-file"
                 className="btn btn-secondary"

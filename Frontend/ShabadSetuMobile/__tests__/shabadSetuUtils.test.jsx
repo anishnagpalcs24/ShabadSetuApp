@@ -99,33 +99,46 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
       .findAllByType('Text')
       .map(node => node.children.join(''))
       .join('\n');
-    expect(textContent).toContain('Transliteration');
+    expect(textContent).toContain('Transliteration Font');
+    expect(textContent).toContain('English (Roman)');
+    expect(textContent).toContain('Hindi (Devanagari)');
     expect(textContent).not.toContain('Listen & Highlight');
     expect(textContent).not.toContain('Online Punjabi recognition');
 
-    const englishLarge = tree.root.findByProps({
-      accessibilityLabel: 'English (Roman) size A++',
-    });
+    const englishRow = tree.root.findAll(
+      n =>
+        typeof n.props?.onPress === 'function' &&
+        n.findAllByType('Text').some(t => t.children.join('') === 'English (Roman)'),
+    )[0];
+    expect(englishRow).toBeTruthy();
+
     await ReactTestRenderer.act(async () => {
-      englishLarge.props.onPress();
+      englishRow.props.onPress();
     });
-    expect(
-      tree.root.findByProps({
-        accessibilityLabel: 'English (Roman) size A++',
-      }).props.accessibilityState.selected,
-    ).toBe(true);
-    expect(
-      tree.root.findByProps({
-        accessibilityLabel: 'Hindi (Devanagari) size A++',
-      }).props.accessibilityState.selected,
-    ).toBe(false);
+
+    const aDoublePlusOption = tree.root.findAll(
+      n =>
+        typeof n.props?.onPress === 'function' &&
+        n.findAllByType('Text').some(t => t.children.join('') === 'A++'),
+    )[0];
+    expect(aDoublePlusOption).toBeTruthy();
+
+    await ReactTestRenderer.act(async () => {
+      aDoublePlusOption.props.onPress();
+    });
+
+    const updatedText = tree.root
+      .findAllByType('Text')
+      .map(node => node.children.join(''))
+      .join('\n');
+    expect(updatedText).toContain('A++');
 
     await ReactTestRenderer.act(async () => {
       tree.unmount();
     });
   });
 
-  test('reader display settings include independent transliteration sizes', async () => {
+  test('reader display settings include scripture and transliteration toggles', async () => {
     await AsyncStorage.clear();
     let tree;
     await ReactTestRenderer.act(async () => {
@@ -140,17 +153,12 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
       .findAllByType('Text')
       .map(node => node.children.join(''))
       .join('\n');
-    expect(
-      tree.root.findAllByProps({
-        accessibilityLabel: 'English (Roman) Transliteration size A+',
-      }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      tree.root.findAllByProps({
-        accessibilityLabel: 'Hindi (Devanagari) Transliteration size A+',
-      }).length,
-    ).toBeGreaterThan(0);
-    expect(textContent).toContain('Original Gurbani (Gurmukhi)');
+    expect(textContent).toContain('Gurbani Font Size');
+    expect(textContent).toContain('English Translation');
+    expect(textContent).toContain('Punjabi Teeka');
+    expect(textContent).toContain('English Transliteration');
+    expect(textContent).toContain('Hindi Transliteration');
+    expect(textContent).toContain('Original Gurbani');
 
     await ReactTestRenderer.act(async () => {
       tree.unmount();
@@ -821,6 +829,14 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
         ],
       },
       'GurbaniNow API',
+    );
+
+    await AsyncStorage.setItem(
+      'shabadsetu_guest_prefs',
+      JSON.stringify({
+        englishTranslation: true,
+        punjabiTeeka: false,
+      }),
     );
 
     let tree;

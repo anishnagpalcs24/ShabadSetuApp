@@ -75,22 +75,43 @@ export function normalizeNotificationItem(item) {
 }
 
 /**
- * Retains only the latest daily Hukamnama notification, stripping manual admin
- * notices and superseded Hukamnama entries.
+ * Retains only the latest daily Hukamnama and active Live Stream alerts,
+ * stripping manual admin announcements and superseded Hukamnama entries.
  */
-export function filterHukamnamaOnlyItems(rawList) {
+export function filterSupportedNotificationItems(rawList) {
   const normalized = (Array.isArray(rawList) ? rawList : [])
     .map(normalizeNotificationItem)
-    .filter(item => item && item.type === 'hukamnama');
+    .filter(
+      item => item && (item.type === 'hukamnama' || item.type === 'live_stream'),
+    );
 
-  normalized.sort((a, b) => {
-    const aTime = new Date(a.hukamnama_date || a.created_at || 0).getTime() || 0;
-    const bTime = new Date(b.hukamnama_date || b.created_at || 0).getTime() || 0;
+  const hukamnamaItems = normalized
+    .filter(item => item.type === 'hukamnama')
+    .sort((a, b) => {
+      const aTime =
+        new Date(a.hukamnama_date || a.created_at || 0).getTime() || 0;
+      const bTime =
+        new Date(b.hukamnama_date || b.created_at || 0).getTime() || 0;
+      return bTime - aTime;
+    })
+    .slice(0, 1);
+
+  const liveStreamItems = normalized
+    .filter(item => item.type === 'live_stream')
+    .sort((a, b) => {
+      const aTime = new Date(a.created_at || 0).getTime() || 0;
+      const bTime = new Date(b.created_at || 0).getTime() || 0;
+      return bTime - aTime;
+    });
+
+  return [...liveStreamItems, ...hukamnamaItems].sort((a, b) => {
+    const aTime = new Date(a.created_at || a.hukamnama_date || 0).getTime() || 0;
+    const bTime = new Date(b.created_at || b.hukamnama_date || 0).getTime() || 0;
     return bTime - aTime;
   });
-
-  return normalized.slice(0, 1);
 }
+
+export const filterHukamnamaOnlyItems = filterSupportedNotificationItems;
 
 export async function getOrCreateDeviceId() {
   if (cachedDeviceId) {
@@ -148,6 +169,49 @@ async function resetStoredDeviceIdentity() {
   ]).catch(() => {});
 }
 
+export function getFirebaseMessagingModule() {
+  try {
+    const { TurboModuleRegistry, NativeModules } = require('react-native');
+    const hasNativeFirebase = Boolean(
+      TurboModuleRegistry?.get?.('NativeRNFBTurboApp') ||
+        NativeModules?.RNFBAppModule,
+    );
+    if (!hasNativeFirebase) {
+      return null;
+    }
+    const mod = require('@react-native-firebase/messaging');
+    return mod?.default || mod || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getDeviceFcmToken() {
+  try {
+    const messagingFactory = getFirebaseMessagingModule();
+    if (typeof messagingFactory !== 'function') {
+      return null;
+    }
+    const messaging = messagingFactory();
+    if (!messaging || typeof messaging.getToken !== 'function') {
+      return null;
+    }
+    if (typeof messaging.hasPermission === 'function') {
+      const authStatus = await messaging.hasPermission().catch(() => 0);
+      if (!authStatus && typeof messaging.requestPermission === 'function') {
+        await messaging.requestPermission().catch(() => 0);
+      }
+    }
+    if (typeof messaging.registerDeviceForRemoteMessages === 'function') {
+      await messaging.registerDeviceForRemoteMessages().catch(() => {});
+    }
+    const token = await messaging.getToken().catch(() => null);
+    return token && String(token).trim() ? String(token).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function ensureAndroidNotificationPermission() {
   try {
     if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
@@ -174,12 +238,14 @@ export async function ensureAndroidNotificationPermission() {
 }
 
 export async function registerDeviceWithBackend({
+  fcmToken = null,
   notificationsEnabled = true,
   hukamnamaEnabled = true,
-  appVersion = '1.0.0',
+  appVersion = '1.0.1',
 } = {}) {
   const deviceId = await getOrCreateDeviceId();
   const deviceToken = await getStoredDeviceToken();
+  const resolvedFcmToken = fcmToken || (await getDeviceFcmToken());
 
   try {
     const headers = { 'Content-Type': 'application/json' };
@@ -191,7 +257,7 @@ export async function registerDeviceWithBackend({
       headers,
       body: JSON.stringify({
         deviceId,
-        fcmToken: null,
+        fcmToken: resolvedFcmToken || null,
         platform: Platform.OS,
         appVersion,
         notificationsEnabled,
@@ -213,7 +279,7 @@ export async function registerDeviceWithBackend({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             deviceId: freshDeviceId,
-            fcmToken: null,
+            fcmToken: resolvedFcmToken || null,
             platform: Platform.OS,
             appVersion,
             notificationsEnabled,
@@ -528,6 +594,11 @@ export async function fetchPublishedAppContent() {
   return requestMobileBackend('/content/published');
 }
 
+export async function fetchActiveLiveStreams() {
+  const data = await requestMobileBackend('/live-streams/active');
+  return Array.isArray(data?.streams) ? data.streams : [];
+}
+
 export async function submitUserFeedback({
   category = 'feedback',
   subject,
@@ -560,5 +631,6 @@ export default {
   markNotificationRead,
   markAllNotificationsRead,
   fetchPublishedAppContent,
+  fetchActiveLiveStreams,
   submitUserFeedback,
 };

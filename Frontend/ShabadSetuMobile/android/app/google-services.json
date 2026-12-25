@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "405609805118",
+    "project_id": "shabadsetu",
+    "storage_bucket": "shabadsetu.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:405609805118:android:618ba9b2501b084591286f",
+        "android_client_info": {
+          "package_name": "com.shabadsetumobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4_02QG77oBoIcYZpO13tjRYkeNlWHmdU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

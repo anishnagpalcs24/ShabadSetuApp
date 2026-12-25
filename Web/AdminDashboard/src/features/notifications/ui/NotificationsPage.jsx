@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -90,6 +90,7 @@ export function NotificationsPage() {
   );
 
   const [busy, setBusy] = useState(false);
+  const dispatchLockRef = useRef(false);
 
   const loadDevices = useCallback(async () => {
     setDevicesLoading(true);
@@ -210,7 +211,9 @@ export function NotificationsPage() {
   });
 
   const handleDispatch = async (isTest = false) => {
+    if (dispatchLockRef.current) return;
     if (isTest && !validateRetention(true)) return;
+    dispatchLockRef.current = true;
     setBusy(true);
     try {
       if (isTest && testToken.trim()) {
@@ -247,6 +250,7 @@ export function NotificationsPage() {
       setConfirmBroadcast(false);
       toast.error(err.message);
     } finally {
+      dispatchLockRef.current = false;
       setBusy(false);
     }
   };
@@ -263,6 +267,7 @@ export function NotificationsPage() {
     if (scheduledFor || targetAudience !== "all") {
       handleDispatch(false);
     } else {
+      setComposeOpen(false);
       setConfirmBroadcast(true);
     }
   };
@@ -582,7 +587,7 @@ export function NotificationsPage() {
                 sortValue: (r) => r.type,
                 render: (r) => (
                   <span style={{ fontSize: 12, textTransform: "capitalize" }}>
-                    {r.type || "announcement"}
+                    {String(r.type || "announcement").replace(/_/g, " ")}
                   </span>
                 ),
               },
@@ -1058,7 +1063,10 @@ export function NotificationsPage() {
         message={`Send "${title}" immediately to all eligible ShabadSetu users (${targetAudience}) and push via FCM?`}
         confirmLabel="Send Broadcast Now"
         busy={busy}
-        onCancel={() => setConfirmBroadcast(false)}
+        onCancel={() => {
+          setConfirmBroadcast(false);
+          setComposeOpen(true);
+        }}
         onConfirm={() => handleDispatch(false)}
       />
 

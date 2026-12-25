@@ -497,6 +497,7 @@ export const notificationService = {
     hukamnamaEnabled = true,
     announcementsEnabled = true,
     userId = null,
+    requireRegistered = false,
   }) {
     const cleanDeviceId = String(deviceId || "").trim();
     if (!cleanDeviceId) {
@@ -508,6 +509,10 @@ export const notificationService = {
       [cleanDeviceId]
     );
     const existing = existingRes.rows[0] || null;
+
+    if (requireRegistered && !existing) {
+      throw new AppError("Invalid or missing device authentication token.", 401);
+    }
 
     let issuedDeviceToken = null;
     let nextTokenHash = existing?.device_token_hash || null;
@@ -522,6 +527,8 @@ export const notificationService = {
       ) {
         throw new AppError("Invalid or missing device authentication token.", 401);
       }
+    } else if (requireRegistered) {
+      throw new AppError("Invalid or missing device authentication token.", 401);
     } else {
       issuedDeviceToken = crypto.randomBytes(32).toString("hex");
       nextTokenHash = hashDeviceToken(issuedDeviceToken);

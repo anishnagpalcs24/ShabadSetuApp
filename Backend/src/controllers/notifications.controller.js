@@ -17,6 +17,7 @@ export const registerMobileDevice = async (req, res, next) => {
       appVersion: req.body?.appVersion || null,
       notificationsEnabled: req.body?.notificationsEnabled,
       hukamnamaEnabled: req.body?.hukamnamaEnabled,
+      requireRegistered: req.method === "PATCH",
     });
     return sendSuccess(res, {
       statusCode: 200,

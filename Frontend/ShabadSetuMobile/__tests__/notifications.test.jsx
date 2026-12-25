@@ -87,7 +87,7 @@ describe('Mobile Notifications and Feedback integration', () => {
     });
   });
 
-  test('strips manual admin notifications and retains only the newest Hukamnama notification', async () => {
+  test('strips manual admin notifications and retains latest Hukamnama plus active Live Stream alerts', async () => {
     global.fetch = jest.fn(async url => {
       if (String(url).includes('/notifications/register-device')) {
         return {
@@ -104,7 +104,7 @@ describe('Mobile Notifications and Feedback integration', () => {
           json: async () => ({
             success: true,
             data: {
-              unreadCount: 4,
+              unreadCount: 5,
               notifications: [
                 {
                   id: 'manual-1',
@@ -121,6 +121,14 @@ describe('Mobile Notifications and Feedback integration', () => {
                   type: 'announcement',
                   is_read: false,
                   created_at: '2026-12-16T07:00:00.000Z',
+                },
+                {
+                  id: 'live-1',
+                  title: '🔴 Live Now: Morning Asa Di Vaar',
+                  message: 'Watch Live: https://youtube.com/watch?v=dQw4w9WgXcQ',
+                  type: 'live_stream',
+                  is_read: false,
+                  created_at: '2026-12-16T09:00:00.000Z',
                 },
                 {
                   id: 'hukam-old',
@@ -152,9 +160,9 @@ describe('Mobile Notifications and Feedback integration', () => {
     });
 
     const result = await fetchMobileNotifications();
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0].id).toBe('hukam-new');
-    expect(result.unreadCount).toBe(1);
+    expect(result.items).toHaveLength(2);
+    expect(result.items.map(i => i.id)).toEqual(['live-1', 'hukam-new']);
+    expect(result.unreadCount).toBe(2);
 
     // Offline cache fallback also strips legacy manual notices
     global.fetch = jest.fn(async () => {
@@ -165,15 +173,16 @@ describe('Mobile Notifications and Feedback integration', () => {
       JSON.stringify({
         items: [
           { id: 'manual-cache', title: 'Manual', type: 'announcement', is_read: false },
+          { id: 'live-cache', title: 'Live Kirtan Started', type: 'live_stream', is_read: false, created_at: '2026-12-16T09:00:00.000Z' },
           { id: 'hukam-cache', title: 'Today Hukamnama', type: 'hukamnama', hukamnama_date: '2026-12-16', is_read: false },
         ],
-        unreadCount: 2,
+        unreadCount: 3,
       }),
     );
     const cachedRes = await fetchMobileNotifications();
     expect(cachedRes.fromCache).toBe(true);
-    expect(cachedRes.items).toHaveLength(1);
-    expect(cachedRes.items[0].id).toBe('hukam-cache');
+    expect(cachedRes.items).toHaveLength(2);
+    expect(cachedRes.items.map(i => i.id)).toEqual(['live-cache', 'hukam-cache']);
   });
 
   test('FeedbackScreen renders categories and submit button cleanly', async () => {
@@ -236,5 +245,44 @@ describe('Mobile Notifications and Feedback integration', () => {
     expect(res.items[0].type).toBe('hukamnama');
     expect(res.items[0].message).toContain('Ang 722');
     expect(res.unreadCount).toBe(1);
+  });
+
+  test('routes live_stream notifications in-app to LiveStreamPlayer without external Linking redirect', () => {
+    const {
+      extractYouTubeVideoId,
+      getYouTubeThumbnailUrl,
+    } = require('../src/screens/LiveStreamPlayerScreen');
+    const {
+      navigateForNotification,
+    } = require('../src/context/NotificationContext');
+
+    expect(extractYouTubeVideoId('https://www.youtube.com/live/jfKfPfyJRdk')).toBe(
+      'jfKfPfyJRdk',
+    );
+    expect(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ')).toBe(
+      'dQw4w9WgXcQ',
+    );
+    expect(getYouTubeThumbnailUrl('jfKfPfyJRdk')).toBe(
+      'https://img.youtube.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+    );
+
+    const mockNavigate = jest.fn();
+    navigateForNotification(
+      { isReady: () => true, navigate: mockNavigate },
+      'Home',
+      {
+        streamId: 'stream-1',
+        title: 'Live Kirtan',
+        youtubeUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+      },
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      'LiveStreamPlayer',
+      expect.objectContaining({
+        streamId: 'stream-1',
+        youtubeUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+      }),
+    );
   });
 });

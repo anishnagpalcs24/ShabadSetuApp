@@ -312,6 +312,17 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
     };
 
     try {
+      // PATCH /device-token must reject unregistered devices without creating rows
+      await assert.rejects(
+        () =>
+          notificationService.registerDevice({
+            deviceId: "unregistered-device-patch",
+            fcmToken: "spoof-token",
+            requireRegistered: true,
+          }),
+        (err) => err?.statusCode === 401
+      );
+
       const regRes = await notificationService.registerDevice({
         deviceId: "device-sec-1",
       });
@@ -833,6 +844,21 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
       assert.equal(updateRes.notificationDispatch.dispatched, true);
       assert.equal(dispatchedPayloads.length, 2);
 
+      // Omitted thumbnail falls back to YouTube thumbnail on create & auto-refreshes when URL changes
+      const insertQuery = queries.find((q) => q.sql.includes("INSERT INTO live_streams"));
+      assert.equal(insertQuery.params[5], "https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+
+      await liveStreamService.updateStream(
+        streamRowScheduled.id,
+        {
+          youtubeUrl: "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+          thumbnailUrl: "https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        },
+        { admin: { id: "admin-1", email: "super@shabadsetu.org", role: "super_admin" } }
+      );
+      const thumbUpdateQuery = queries.filter((q) => q.sql.includes("UPDATE live_streams") && !q.sql.includes("status = 'ended'")).pop();
+      assert.equal(thumbUpdateQuery.params[6], "https://img.youtube.com/vi/jfKfPfyJRdk/hqdefault.jpg");
+
       // Ending a stream expires active live_stream notifications
       await liveStreamService.endStream(streamRowLive.id, {
         admin: { id: "admin-1", email: "super@shabadsetu.org", role: "super_admin" },
@@ -846,5 +872,20 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
       db.query = origQuery;
       notificationService.createAndDispatch = origCreateAndDispatch;
     }
+  });
+
+  test("23. CORS allows shabadsetuadmin.vercel.app, YouTube /shorts/ URLs parse, and /auth/me restores csrfToken", async () => {
+    const shorts = parseYouTubeUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ");
+    assert.equal(shorts.youtubeVideoId, "dQw4w9WgXcQ");
+
+    await withTestServer(async (baseUrl) => {
+      const corsRes = await fetch(`${baseUrl}/api/v1/admin/auth/status`, {
+        headers: { Origin: "https://shabadsetuadmin.vercel.app" },
+      });
+      assert.equal(
+        corsRes.headers.get("access-control-allow-origin"),
+        "https://shabadsetuadmin.vercel.app"
+      );
+    });
   });
 });

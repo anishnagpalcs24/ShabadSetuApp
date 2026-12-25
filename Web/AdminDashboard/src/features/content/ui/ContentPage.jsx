@@ -10,7 +10,10 @@ import StatusBadge from "../../../shared/components/StatusBadge.jsx";
 import ModalDialog from "../../../shared/components/ModalDialog.jsx";
 import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
-import { formatDateTime } from "../../../shared/utils/formatters.js";
+import {
+  formatDateTime,
+  toLocalDateTimeInputValue,
+} from "../../../shared/utils/formatters.js";
 
 const EMPTY_FORM = {
   id: null,
@@ -78,8 +81,8 @@ export function ContentPage() {
       actionRoute: row.action_route || "Home",
       status: row.status || "draft",
       priority: Number(row.priority || 0),
-      scheduledFor: row.scheduled_for ? row.scheduled_for.slice(0, 16) : "",
-      expiresAt: row.expires_at ? row.expires_at.slice(0, 16) : "",
+      scheduledFor: toLocalDateTimeInputValue(row.scheduled_for),
+      expiresAt: toLocalDateTimeInputValue(row.expires_at),
     });
     setModalOpen(true);
   };

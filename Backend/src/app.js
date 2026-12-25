@@ -30,7 +30,8 @@ const defaultAllowedOrigins = [
   "https://shabadsetu.vercel.app",
   "https://shabad-setu.vercel.app",
   "https://shabadsetu-backend.vercel.app",
-  "https://shabad-setu-app.vercel.app"
+  "https://shabad-setu-app.vercel.app",
+  "https://shabadsetuadmin.vercel.app"
 ];
 
 const devAllowedOrigins = [

@@ -236,3 +236,37 @@ jest.mock('react-native-razorpay', () => ({
     })),
   },
 }));
+
+jest.mock('@react-native-firebase/app', () => ({
+  __esModule: true,
+  default: {},
+  getApps: jest.fn(() => [{}]),
+}), { virtual: true });
+
+jest.mock('@react-native-firebase/messaging', () => {
+  const mockInstance = {
+    hasPermission: jest.fn(async () => 1),
+    requestPermission: jest.fn(async () => 1),
+    registerDeviceForRemoteMessages: jest.fn(async () => {}),
+    getToken: jest.fn(async () => 'fcm_mock_token_123456'),
+    onTokenRefresh: jest.fn(() => jest.fn()),
+    onMessage: jest.fn(() => jest.fn()),
+    onNotificationOpenedApp: jest.fn(() => jest.fn()),
+    getInitialNotification: jest.fn(async () => null),
+    setBackgroundMessageHandler: jest.fn(),
+  };
+  const fn = jest.fn(() => mockInstance);
+  return {
+    __esModule: true,
+    default: fn,
+  };
+}, { virtual: true });
+
+jest.mock('react-native-webview', () => {
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    WebView: props => <View {...props} />,
+    default: props => <View {...props} />,
+  };
+});

@@ -39,7 +39,13 @@ export const authService = {
     }
   },
 
-  getMe: () => apiRequest("/admin/auth/me"),
+  getMe: async () => {
+    const data = await apiRequest("/admin/auth/me");
+    if (data?.csrfToken) {
+      setCsrfToken(data.csrfToken);
+    }
+    return data;
+  },
 
   updateTestFcmToken: (testFcmToken) =>
     apiRequest("/admin/auth/me/test-device", {

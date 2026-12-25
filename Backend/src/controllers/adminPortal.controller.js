@@ -165,6 +165,7 @@ export const verifyDistribution = async (req, res, next) => {
 // Notifications (Admin)
 export const listAdminNotifications = async (req, res, next) => {
   try {
+    await notificationService.processScheduledNotifications().catch(() => null);
     const [items, context] = await Promise.all([
       notificationService.listAdminNotifications({
         status: req.query.status,
