@@ -17,6 +17,7 @@ import liveStreamService, {
 import { normalizeAllowedModules } from "../src/constants/adminModules.js";
 import fcmService from "../src/services/fcm.service.js";
 import { getAdminCookieOptions } from "../src/services/adminAuth.service.js";
+import { getCurrentAdmin } from "../src/controllers/adminAuth.controller.js";
 import * as firebaseConfig from "../src/config/firebase.js";
 
 function withTestServer(fn) {
@@ -990,6 +991,72 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
       assert.equal(auditInsert.params[3], "live_stream.auto_ended");
     } finally {
       db.query = origQuery;
+    }
+  });
+
+  test("25. getCurrentAdmin mints and returns fresh shabadsetu_csrf cookie when missing", async () => {
+    const origGetMe = adminAuthService.getMe;
+    adminAuthService.getMe = async (id) => ({
+      id,
+      email: "super@shabadsetu.org",
+      role: "super_admin",
+    });
+
+    try {
+      const setCookies = [];
+      let jsonBody = null;
+      const resMock = {
+        cookie(name, value, options) {
+          setCookies.push({ name, value, options });
+        },
+        status() {
+          return this;
+        },
+        json(body) {
+          jsonBody = body;
+          return this;
+        },
+      };
+
+      await getCurrentAdmin(
+        {
+          admin: { id: "admin-1" },
+          cookies: {},
+          secure: true,
+          protocol: "https",
+          get: () => "https",
+        },
+        resMock,
+        (err) => {
+          if (err) throw err;
+        }
+      );
+
+      assert.equal(setCookies.length, 1);
+      assert.equal(setCookies[0].name, "shabadsetu_csrf");
+      assert.match(setCookies[0].value, /^[0-9a-f]{64}$/);
+      assert.equal(setCookies[0].options.httpOnly, false);
+      assert.equal(jsonBody?.data?.csrfToken, setCookies[0].value);
+
+      // Existing CSRF cookie is preserved without re-setting
+      setCookies.length = 0;
+      await getCurrentAdmin(
+        {
+          admin: { id: "admin-1" },
+          cookies: { shabadsetu_csrf: "existing-csrf-123" },
+          secure: false,
+          protocol: "http",
+          get: () => "",
+        },
+        resMock,
+        (err) => {
+          if (err) throw err;
+        }
+      );
+      assert.equal(setCookies.length, 0);
+      assert.equal(jsonBody?.data?.csrfToken, "existing-csrf-123");
+    } finally {
+      adminAuthService.getMe = origGetMe;
     }
   });
 });

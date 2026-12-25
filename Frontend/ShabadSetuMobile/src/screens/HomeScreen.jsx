@@ -12,10 +12,7 @@ import {
   View,
 } from 'react-native';
 import { showInterstitialAd } from '../ads/InterstitialAdManager';
-import {
-  extractYouTubeVideoId,
-  getYouTubeThumbnailUrl,
-} from './LiveStreamPlayerScreen';
+import { SpecialLiveStreamSection } from '../components/SpecialLiveStreamSection';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import {
   SafeAreaView,
@@ -382,12 +379,6 @@ export const HomeScreen = ({ navigation }) => {
   const topAnnouncement = Array.isArray(publishedContent)
     ? publishedContent[0]
     : null;
-  const featuredLiveStream = Array.isArray(activeLiveStreams)
-    ? activeLiveStreams.find(s => s.status === 'live' && s.is_featured !== false) ||
-      activeLiveStreams.find(s => s.status === 'live') ||
-      activeLiveStreams[0] ||
-      null
-    : null;
 
   const lightElevation = !isDark ? styles.lightElevation : null;
   const darkGold = colors.accentGold || '#D6B364';
@@ -664,6 +655,15 @@ export const HomeScreen = ({ navigation }) => {
               ) : null}
             </Pressable>
           ) : null}
+          <SpecialLiveStreamSection
+            streams={activeLiveStreams}
+            colors={colors}
+            isDark={isDark}
+            onSelectStream={stream => {
+              navigation.navigate('LiveStreamPlayer', { stream });
+            }}
+          />
+
           {/* ============================================ */}
           {/* 2. LIVE KIRTAN (Surface: #0A2142 / #FFFFFF) */}
           {/* ============================================ */}
@@ -671,116 +671,6 @@ export const HomeScreen = ({ navigation }) => {
             <SectionLabel title="LIVE KIRTAN" colors={colors} isDark={isDark} />
             <LiveKirtanCard colors={colors} />
           </View>
-
-          {featuredLiveStream ? (
-            <View style={styles.sectionBlock}>
-              <SectionLabel
-                title={
-                  featuredLiveStream.status === 'live'
-                    ? 'SPECIAL LIVE STREAM'
-                    : 'UPCOMING LIVE STREAM'
-                }
-                colors={colors}
-                isDark={isDark}
-              />
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  navigation.navigate('LiveStreamPlayer', {
-                    stream: featuredLiveStream,
-                  });
-                }}
-                style={({ pressed }) => [
-                  styles.ytStreamCard,
-                  lightElevation,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor:
-                      featuredLiveStream.status === 'live'
-                        ? '#E85D3F'
-                        : cardGoldBorder,
-                    opacity: pressed ? 0.88 : 1,
-                  },
-                ]}
-              >
-                {(() => {
-                  const thumbUri =
-                    featuredLiveStream.thumbnail_url ||
-                    getYouTubeThumbnailUrl(
-                      featuredLiveStream.youtube_video_id ||
-                        extractYouTubeVideoId(featuredLiveStream.youtube_url),
-                    );
-                  return thumbUri ? (
-                    <Image
-                      source={{ uri: thumbUri }}
-                      resizeMode="cover"
-                      style={styles.ytStreamThumb}
-                    />
-                  ) : null;
-                })()}
-                <View style={styles.ytStreamBody}>
-                  <View style={styles.ytStreamBadgeRow}>
-                    <View
-                      style={[
-                        styles.ytStreamBadge,
-                        {
-                          backgroundColor:
-                            featuredLiveStream.status === 'live'
-                              ? '#E85D3F'
-                              : isDark
-                              ? 'rgba(214, 179, 100, 0.2)'
-                              : 'rgba(158, 115, 48, 0.14)',
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.ytStreamBadgeText,
-                          {
-                            color:
-                              featuredLiveStream.status === 'live'
-                                ? '#FFFFFF'
-                                : themeAccentGold,
-                          },
-                        ]}
-                      >
-                        {featuredLiveStream.status === 'live'
-                          ? 'LIVE NOW'
-                          : 'SCHEDULED'}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text
-                    numberOfLines={2}
-                    style={[
-                      styles.ytStreamTitle,
-                      { color: colors.heading || colors.text },
-                    ]}
-                  >
-                    {featuredLiveStream.title}
-                  </Text>
-                  {featuredLiveStream.description ? (
-                    <Text
-                      numberOfLines={2}
-                      style={[
-                        styles.ytStreamDesc,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
-                      {featuredLiveStream.description}
-                    </Text>
-                  ) : null}
-                  <Text
-                    style={[styles.ytStreamCta, { color: themeAccentGold }]}
-                  >
-                    {featuredLiveStream.status === 'live'
-                      ? 'Watch Live in App →'
-                      : 'View Stream in App →'}
-                  </Text>
-                </View>
-              </Pressable>
-            </View>
-          ) : null}
 
           {/* ============================================ */}
           {/* 3. FIND GURBANI (Luxury Pill Surface) */}
@@ -2376,54 +2266,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.uiMedium,
     fontSize: 12,
     lineHeight: 18,
-  },
-
-  // Admin Featured YouTube Live Stream Card
-  ytStreamCard: {
-    borderWidth: 1,
-    borderRadius: RADII.lg,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: SPACING.md,
-    gap: SPACING.md,
-  },
-  ytStreamThumb: {
-    width: 88,
-    height: 66,
-    borderRadius: RADII.md,
-  },
-  ytStreamBody: {
-    flex: 1,
-    gap: 4,
-  },
-  ytStreamBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  ytStreamBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADII.sm,
-  },
-  ytStreamBadgeText: {
-    fontFamily: FONTS.uiBold,
-    fontSize: 10,
-    letterSpacing: 0.6,
-  },
-  ytStreamTitle: {
-    fontFamily: FONTS.uiSemiBold,
-    fontSize: 14,
-  },
-  ytStreamDesc: {
-    fontFamily: FONTS.uiRegular,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  ytStreamCta: {
-    fontFamily: FONTS.uiSemiBold,
-    fontSize: 12,
-    marginTop: 2,
   },
 
   // Menu

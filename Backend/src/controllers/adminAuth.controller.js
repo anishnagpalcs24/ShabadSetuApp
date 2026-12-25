@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import adminAuthService, {
   ADMIN_CSRF_COOKIE,
   ADMIN_SESSION_COOKIE,
@@ -136,13 +137,25 @@ export const resetAdminPassword = async (req, res, next) => {
 export const getCurrentAdmin = async (req, res, next) => {
   try {
     const profile = await adminAuthService.getMe(req.admin.id);
-    const csrfToken = String(req.cookies?.[ADMIN_CSRF_COOKIE] || "").trim() || null;
+    let csrfToken = String(req.cookies?.[ADMIN_CSRF_COOKIE] || "").trim();
+    if (!csrfToken) {
+      csrfToken = crypto.randomBytes(32).toString("hex");
+      res.cookie(
+        ADMIN_CSRF_COOKIE,
+        csrfToken,
+        getAdminCookieOptions({
+          httpOnly: false,
+          maxAgeMs: 24 * 60 * 60 * 1000,
+          req,
+        })
+      );
+    }
     return sendSuccess(res, {
       statusCode: 200,
       message: "Admin profile fetched",
       data: {
         admin: profile,
-        ...(csrfToken ? { csrfToken } : {}),
+        csrfToken,
       },
     });
   } catch (error) {
