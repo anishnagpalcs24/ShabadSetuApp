@@ -10,14 +10,8 @@ export function useReports() {
     setLoading(true);
     setError("");
     try {
-      const [dashboard, distributions, notificationsRes, settings] =
-        await reportsService.getAll();
-      setData({
-        dashboard,
-        distributions,
-        notifications: notificationsRes?.items || [],
-        settings,
-      });
+      const report = await reportsService.getAll();
+      setData(report);
     } catch (err) {
       setError(err.message || "Unable to load operational reports.");
     } finally {

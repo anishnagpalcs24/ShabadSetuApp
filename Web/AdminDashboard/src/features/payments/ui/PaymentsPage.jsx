@@ -3,10 +3,13 @@ import { Download, Eye, RotateCcw, CheckSquare } from "lucide-react";
 import usePayments from "../hooks/usePayments.js";
 import paymentsService from "../services/paymentsService.js";
 import useAuth from "../../authentication/hooks/useAuth.js";
-import DataTable from "../../../shared/components/DataTable.jsx";
+import { useToast } from "../../../shared/context/toastContextObject.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
 import StatCard from "../../../shared/components/StatCard.jsx";
+import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
-import ModalDialog from "../../../shared/components/ModalDialog.jsx";
+import SideDrawer from "../../../shared/components/SideDrawer.jsx";
+import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
 import {
   formatCurrencyInr,
@@ -15,16 +18,17 @@ import {
 } from "../../../shared/utils/formatters.js";
 
 export function PaymentsPage() {
+  const toast = useToast();
   const { isSuperAdmin } = useAuth();
   const { filters, setFilters, payments, summary, loading, error, reload } =
     usePayments();
 
   const [selectedTx, setSelectedTx] = useState(null);
+  const [confirmRefundOpen, setConfirmRefundOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refundRupees, setRefundRupees] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const [bannerMsg, setBannerMsg] = useState({ type: "", text: "" });
 
   const openDetail = async (row) => {
     try {
@@ -35,7 +39,7 @@ export function PaymentsPage() {
       setRefundReason("");
       setRefundRupees(tx.amount_paise ? String(tx.amount_paise / 100) : "");
     } catch (err) {
-      setBannerMsg({ type: "error", text: err.message });
+      toast.error(err.message);
     }
   };
 
@@ -45,10 +49,10 @@ export function PaymentsPage() {
     try {
       const res = await paymentsService.reconcile(selectedTx.id, notes);
       setSelectedTx(res?.payment || selectedTx);
-      setBannerMsg({ type: "success", text: "Transaction reconciled." });
+      toast.success("Transaction reconciled.");
       reload();
     } catch (err) {
-      setBannerMsg({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setActionBusy(false);
     }
@@ -63,14 +67,12 @@ export function PaymentsPage() {
         amountPaise: Number.isFinite(amountPaise) ? amountPaise : undefined,
         reason: refundReason,
       });
-      setBannerMsg({
-        type: "success",
-        text: "Refund initiated cleanly with Razorpay.",
-      });
+      toast.success("Refund initiated cleanly with Razorpay.");
+      setConfirmRefundOpen(false);
       setSelectedTx(null);
       reload();
     } catch (err) {
-      setBannerMsg({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setActionBusy(false);
     }
@@ -79,35 +81,24 @@ export function PaymentsPage() {
   const handleExport = async () => {
     try {
       await paymentsService.downloadCsv(filters);
+      toast.success("Exported payment records CSV.");
     } catch (err) {
-      setBannerMsg({ type: "error", text: err.message });
+      toast.error(err.message);
     }
   };
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Seva & Razorpay Payments</h1>
-          <p className="page-subtitle">
-            Verified webhook-backed Razorpay records, reconciliation, CSV exports
-            and Super Admin refunds.
-          </p>
-        </div>
-
-        <button type="button" className="btn btn-primary" onClick={handleExport}>
-          <Download size={15} />
-          <span>Export CSV</span>
-        </button>
-      </div>
-
-      {bannerMsg.text ? (
-        <StateNotice
-          type={bannerMsg.type}
-          message={bannerMsg.text}
-          onDismiss={() => setBannerMsg({ type: "", text: "" })}
-        />
-      ) : null}
+      <PageHero
+        title="Seva & Razorpay Payments"
+        subtitle="Verified webhook-backed Razorpay transactions, reconciliation notes, CSV exports, and Super Admin refunds."
+        actions={
+          <button type="button" className="btn ac-add-btn" onClick={handleExport}>
+            <Download size={15} />
+            <span>Export CSV</span>
+          </button>
+        }
+      />
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
@@ -263,10 +254,11 @@ export function PaymentsPage() {
         />
       </section>
 
-      <ModalDialog
+      <SideDrawer
         open={Boolean(selectedTx)}
         onClose={() => setSelectedTx(null)}
-        title="Transaction Details & Actions"
+        title="Transaction Details"
+        subtitle={selectedTx?.payment_id || selectedTx?.order_id || ""}
       >
         {selectedTx ? (
           <div className="stack">
@@ -346,7 +338,7 @@ export function PaymentsPage() {
             selectedTx.payment_id ? (
               <div
                 className="card"
-                style={{ borderColor: "#f0c9c9", background: "#fff9f9" }}
+                style={{ borderColor: "#fecaca", background: "#fff9f9" }}
               >
                 <h4 style={{ margin: "0 0 8px", color: "var(--danger)" }}>
                   Issue Razorpay Refund (Super Admin Only)
@@ -380,7 +372,7 @@ export function PaymentsPage() {
                   className="btn btn-danger btn-sm"
                   style={{ marginTop: 10 }}
                   disabled={actionBusy}
-                  onClick={handleRefund}
+                  onClick={() => setConfirmRefundOpen(true)}
                 >
                   <RotateCcw size={14} />
                   <span>Process Refund via Razorpay</span>
@@ -389,7 +381,19 @@ export function PaymentsPage() {
             ) : null}
           </div>
         ) : null}
-      </ModalDialog>
+      </SideDrawer>
+
+      <ConfirmDialog
+        open={confirmRefundOpen}
+        title="Confirm Razorpay Refund"
+        message={`Process a refund of INR ${refundRupees || "full"} for payment ${selectedTx?.payment_id || ""}? This sends an immediate refund request to Razorpay.`}
+        confirmLabel="Confirm Refund"
+        confirmVariant="danger"
+        requirePhrase="REFUND"
+        busy={actionBusy}
+        onCancel={() => setConfirmRefundOpen(false)}
+        onConfirm={handleRefund}
+      />
     </div>
   );
 }

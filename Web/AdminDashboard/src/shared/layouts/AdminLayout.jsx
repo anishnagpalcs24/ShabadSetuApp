@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
-  BarChart3,
   Bell,
+  ChevronsLeft,
+  ChevronsRight,
   CreditCard,
   FileBarChart2,
   HeartHandshake,
@@ -11,60 +12,144 @@ import {
   LogOut,
   Menu,
   MessageSquareHeart,
+  Moon,
+  Radio,
+  Search,
   Settings,
+  ShieldCheck,
+  Sun,
   TrendingUp,
   Users,
   X,
 } from "lucide-react";
 import useAuth from "../../features/authentication/hooks/useAuth.js";
+import apiRequest from "../services/apiClient.js";
+import CommandPalette from "../components/CommandPalette.jsx";
+import { PORTAL_MODULES, hasModuleAccess } from "../constants/modules.js";
 
 const NAV_GROUPS = [
   {
     label: "Overview",
     items: [
-      { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-      { to: "/analytics", label: "User Analytics", icon: TrendingUp },
+      { moduleKey: "dashboard", to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+      { moduleKey: "analytics", to: "/analytics", label: "User Analytics", icon: TrendingUp },
     ],
   },
   {
     label: "Seva & Finance",
     items: [
-      { to: "/payments", label: "Seva Payments", icon: CreditCard },
-      { to: "/distributions", label: "Seva Distribution", icon: HeartHandshake },
+      { moduleKey: "payments", to: "/payments", label: "Seva Payments", icon: CreditCard },
+      { moduleKey: "distributions", to: "/distributions", label: "Seva Distribution", icon: HeartHandshake },
+    ],
+  },
+  {
+    label: "Streaming & Media",
+    items: [
+      { moduleKey: "live_streams", to: "/live-streams", label: "Live Streams", icon: Radio },
     ],
   },
   {
     label: "Engagement",
     items: [
-      { to: "/notifications", label: "Notifications & Hukamnama", icon: Bell },
-      { to: "/content", label: "App Content", icon: Layers },
-      { to: "/users", label: "Users", icon: Users },
-      { to: "/feedback", label: "Feedback & Support", icon: MessageSquareHeart },
+      { moduleKey: "notifications", to: "/notifications", label: "Notifications & Devices", icon: Bell },
+      { moduleKey: "content", to: "/content", label: "App Content", icon: Layers },
+      { moduleKey: "users", to: "/users", label: "Users", icon: Users },
+      { moduleKey: "feedback", to: "/feedback", label: "Feedback & Support", icon: MessageSquareHeart },
     ],
   },
   {
     label: "Administration",
     items: [
-      { to: "/reports", label: "Reports & Health", icon: FileBarChart2 },
-      { to: "/settings", label: "Settings & Roles", icon: Settings },
+      { moduleKey: "access_control", to: "/access-control", label: "Access Control", icon: ShieldCheck },
+      { moduleKey: "reports", to: "/reports", label: "Reports & Health", icon: FileBarChart2 },
+      { moduleKey: "settings", to: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
 
 export function AdminLayout() {
   const { admin, logout } = useAuth();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [liveUsersNow, setLiveUsersNow] = useState(null);
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem("shabadsetu_admin_theme") === "dark"
+        ? "dark"
+        : "light";
+    } catch {
+      return "light";
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem("shabadsetu_admin_theme", theme);
+    } catch {
+      // ignore storage failure
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchLiveUsers = async () => {
+      try {
+        const res = await apiRequest("/admin/live-users");
+        if (!cancelled && typeof res?.liveUsersNow === "number") {
+          setLiveUsersNow(res.liveUsersNow);
+        }
+      } catch {
+        // leave existing count untouched on transient poll failure
+      }
+    };
+    fetchLiveUsers();
+    const timer = window.setInterval(fetchLiveUsers, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const visibleGroups = useMemo(() => {
+    return NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => hasModuleAccess(admin, item.moduleKey)),
+    })).filter((group) => group.items.length > 0);
+  }, [admin]);
+
+  const currentModule = useMemo(() => {
+    return (
+      PORTAL_MODULES.find((m) => m.route === location.pathname) ||
+      PORTAL_MODULES[0]
+    );
+  }, [location.pathname]);
 
   return (
-    <div className="admin-shell">
+    <div className={`admin-shell ${collapsed ? "collapsed" : ""}`}>
       <aside className={`admin-sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
-          <div className="sidebar-crest" aria-hidden="true">
-            ੴ
-          </div>
-          <div style={{ flex: 1 }}>
+          <img
+            src="/shabadsetu-logo.png"
+            alt="ShabadSetu"
+            className="brand-logo-img"
+          />
+          <div className="sidebar-brand-text" style={{ flex: 1 }}>
             <div className="sidebar-brand-title">ShabadSetu</div>
-            <div className="sidebar-brand-sub">Mobile Admin</div>
+            <div className="sidebar-brand-sub">Admin Portal</div>
           </div>
           <button
             type="button"
@@ -76,8 +161,19 @@ export function AdminLayout() {
           </button>
         </div>
 
+        <button
+          type="button"
+          className="collapse-btn"
+          onClick={() => setCollapsed((c) => !c)}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? <ChevronsRight size={15} /> : <ChevronsLeft size={15} />}
+          {!collapsed ? <span>Collapse</span> : null}
+        </button>
+
         <nav className="sidebar-nav" aria-label="Admin sections">
-          {NAV_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.label}>
               <div className="nav-section-label">{group.label}</div>
               {group.items.map((item) => {
@@ -87,13 +183,14 @@ export function AdminLayout() {
                     key={item.to}
                     to={item.to}
                     end={item.end}
+                    title={item.label}
                     className={({ isActive }) =>
                       `nav-link ${isActive ? "active" : ""}`
                     }
                     onClick={() => setSidebarOpen(false)}
                   >
                     <Icon size={17} strokeWidth={1.9} />
-                    <span>{item.label}</span>
+                    <span className="nav-link-label">{item.label}</span>
                   </NavLink>
                 );
               })}
@@ -109,6 +206,7 @@ export function AdminLayout() {
           }}
         >
           <div
+            className="sidebar-user-meta"
             style={{
               fontSize: 12,
               color: "var(--text-muted)",
@@ -117,17 +215,22 @@ export function AdminLayout() {
           >
             Signed in as{" "}
             <strong style={{ color: "var(--text-primary)" }}>
-              {admin?.name || admin?.email}
+              {admin?.username ? `@${admin.username}` : admin?.name || admin?.email}
             </strong>
           </div>
           <button
             type="button"
             className="btn btn-secondary"
-            style={{ width: "100%", justifyContent: "flex-start" }}
+            style={{
+              width: "100%",
+              justifyContent: collapsed ? "center" : "flex-start",
+              paddingInline: collapsed ? 8 : 14,
+            }}
             onClick={logout}
+            title="Log Out"
           >
             <LogOut size={16} />
-            <span>Sign Out</span>
+            {!collapsed ? <span>Log Out</span> : null}
           </button>
         </div>
       </aside>
@@ -143,27 +246,69 @@ export function AdminLayout() {
             >
               <Menu size={18} />
             </button>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                fontSize: 13,
-                color: "var(--text-secondary)",
-                fontWeight: 500,
-              }}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.06em",
+                  color: "var(--text-muted)",
+                }}
+              >
+                Admin /
+              </span>
+              <span
+                style={{
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: "var(--navy)",
+                }}
+              >
+                {currentModule?.label || "Control Center"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="cmd-trigger-btn"
+              onClick={() => setCmdOpen(true)}
+              aria-label="Open command palette"
             >
-              <BarChart3 size={16} color="#1E4639" />
-              ShabadSetu Mobile Control Center
-            </span>
+              <Search size={13} />
+              <span>Quick Jump</span>
+              <kbd className="kbd-hint">Ctrl+K</kbd>
+            </button>
           </div>
 
           <div className="topbar-user">
-            <span className="role-chip">
+            <span
+              className="live-users-pill"
+              title="Unique app users or devices active in the last 15 minutes"
+            >
+              <span className="live-dot" aria-hidden="true" />
+              <span>{liveUsersNow === null ? "—" : liveUsersNow} Live on App</span>
+            </span>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+              aria-label="Toggle color theme"
+            >
+              {theme === "light" ? <Moon size={14} /> : <Sun size={14} />}
+            </button>
+
+            <span
+              className={`role-chip ${
+                admin?.role === "super_admin" ? "role-chip-gold" : ""
+              }`}
+            >
               {admin?.role === "super_admin" ? "Super Admin" : "Admin"}
             </span>
             <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-              {admin?.email}
+              {admin?.username ? `@${admin.username}` : admin?.email}
             </span>
           </div>
         </header>
@@ -172,6 +317,8 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
     </div>
   );
 }

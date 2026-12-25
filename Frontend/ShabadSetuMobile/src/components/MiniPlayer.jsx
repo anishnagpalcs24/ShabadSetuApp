@@ -1,8 +1,15 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { formatAudioTime } from '../utils/audioFormatters';
+import { LiveEqualizer, LivePulseDot } from './LiveIndicators';
 import {
   IconChevronUp,
   IconClose,
@@ -10,6 +17,7 @@ import {
   IconPause,
   IconPlay,
   IconSkipForward,
+  Radio,
 } from './Icons';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
 
@@ -18,6 +26,7 @@ export const MiniPlayer = ({ currentRouteName, onOpenFullPlayer }) => {
   const {
     currentTrack,
     isPlaying,
+    isLoading,
     currentTime,
     duration,
     isMiniPlayerVisible,
@@ -34,84 +43,133 @@ export const MiniPlayer = ({ currentRouteName, onOpenFullPlayer }) => {
     return null;
   }
 
+  const isLiveStream = Boolean(currentTrack.isLive);
+
+  if (
+    isLiveStream &&
+    (currentRouteName === 'HomeTab' || currentRouteName === 'AudioLibrary')
+  ) {
+    return null;
+  }
+
   const activeDuration =
     duration > 0 ? duration : currentTrack.duration_seconds || 0;
-  const progressPct =
-    activeDuration > 0
+  const progressPct = isLiveStream
+    ? 100
+    : activeDuration > 0
       ? Math.min(100, Math.max(0, (currentTime / activeDuration) * 100))
       : 0;
+
+  const miniGold = isDark
+    ? colors.accentGold || '#D6B364'
+    : colors.accentGold || '#D4AB60';
+  const containerBg = isDark ? colors.surface : colors.miniPlayerBg;
+  const topBorderColor = isDark
+    ? 'rgba(214, 179, 100, 0.30)'
+    : 'rgba(212, 171, 96, 0.38)';
+  const iconFgOnGold = isDark ? '#06162E' : '#142C24';
 
   return (
     <View
       style={[
         styles.wrapper,
         {
-          backgroundColor: colors.miniPlayerBg,
-          borderColor: isDark
-            ? colors.border
-            : 'rgba(196, 154, 85, 0.35)',
+          backgroundColor: containerBg,
+          borderTopColor: topBorderColor,
         },
       ]}
     >
-      {/* Top Progress Strip */}
+      {/* Subtle Top Gold Hairline */}
       <View
         style={[
           styles.progressBg,
           {
             backgroundColor: isDark
-              ? colors.border
-              : 'rgba(255,255,255,0.1)',
+              ? 'rgba(214, 179, 100, 0.14)'
+              : 'rgba(255, 255, 255, 0.12)',
           },
         ]}
       >
         <View
           style={[
             styles.progressFill,
-            { backgroundColor: colors.accent, width: `${progressPct}%` },
+            {
+              backgroundColor: miniGold,
+              width: `${progressPct}%`,
+            },
           ]}
         />
       </View>
 
       <View style={styles.row}>
         <Pressable
-          onPress={() => onOpenFullPlayer?.(currentTrack.slug)}
+          onPress={() => {
+            if (!isLiveStream) {
+              onOpenFullPlayer?.(currentTrack.slug);
+            }
+          }}
           style={styles.leftCol}
         >
-          <IconChevronUp size={16} color={colors.accent} />
+          {!isLiveStream && <IconChevronUp size={16} color={miniGold} />}
           <View
             style={[
-              styles.badgeCircle,
+              styles.badgeBox,
               {
                 backgroundColor: isDark
-                  ? colors.accentSoft
-                  : 'rgba(196, 154, 85, 0.14)',
+                  ? 'rgba(214, 179, 100, 0.13)'
+                  : 'rgba(212, 171, 96, 0.16)',
                 borderColor: isDark
-                  ? colors.accent
-                  : 'rgba(196, 154, 85, 0.45)',
+                  ? 'rgba(214, 179, 100, 0.40)'
+                  : 'rgba(212, 171, 96, 0.45)',
               },
             ]}
           >
-            <IconHeadphones size={15} color={colors.accent} />
+            {isLiveStream ? (
+              isPlaying ? (
+                <LiveEqualizer active color={miniGold} size={15} />
+              ) : (
+                <Radio size={16} color={miniGold} />
+              )
+            ) : (
+              <IconHeadphones size={16} color={miniGold} />
+            )}
           </View>
+
           <View style={styles.titlesCol}>
+            <View style={styles.titleRow}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.titlePrimary,
+                  isLiveStream ? styles.titleEditorial : styles.titleGurmukhi,
+                  { color: isDark ? colors.heading || colors.text : '#F6F2E8' },
+                ]}
+              >
+                {isLiveStream
+                  ? currentTrack.english_name || currentTrack.title
+                  : currentTrack.punjabi_name || currentTrack.gurmukhi_title}
+              </Text>
+
+              {isLiveStream && (
+                <View style={styles.liveTag}>
+                  <LivePulseDot active={isPlaying} color="#FFFFFF" size={4} />
+                  <Text style={styles.liveTagText}>LIVE</Text>
+                </View>
+              )}
+            </View>
+
             <Text
               numberOfLines={1}
               style={[
-                styles.titleGurmukhi,
-                { color: isDark ? colors.text : '#F3EFE4' },
+                styles.titleSecondary,
+                { color: isDark ? colors.textSecondary : '#C4D3CB' },
               ]}
             >
-              {currentTrack.punjabi_name || currentTrack.gurmukhi_title}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.titleEnglish,
-                { color: isDark ? colors.textSecondary : '#A9BBB1' },
-              ]}
-            >
-              {currentTrack.english_name || currentTrack.title} •{' '}
-              {formatAudioTime(currentTime)}
+              {isLiveStream
+                ? isLoading
+                  ? 'Connecting to Sri Amritsar...'
+                  : 'Gurbani Kirtan · Sri Amritsar'
+                : `${currentTrack.english_name || currentTrack.title} • ${formatAudioTime(currentTime)}`}
             </Text>
           </View>
         </Pressable>
@@ -121,42 +179,60 @@ export const MiniPlayer = ({ currentRouteName, onOpenFullPlayer }) => {
             onPress={togglePlayPause}
             hitSlop={6}
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-            style={[styles.playBtn, { backgroundColor: colors.accent }]}
+            style={({ pressed }) => [
+              styles.playBtn,
+              {
+                backgroundColor: miniGold,
+                borderColor: isDark
+                  ? '#E8CC84'
+                  : 'rgba(255, 255, 255, 0.25)',
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
           >
-            {isPlaying ? (
-              <IconPause
-                size={14}
-                color={isDark ? colors.onPrimary : '#0E201B'}
-              />
+            {isLiveStream && isLoading ? (
+              <ActivityIndicator size="small" color={iconFgOnGold} />
+            ) : isPlaying ? (
+              <IconPause size={14} color={iconFgOnGold} />
             ) : (
-              <IconPlay
-                size={14}
-                color={isDark ? colors.onPrimary : '#0E201B'}
-              />
+              <IconPlay size={14} color={iconFgOnGold} />
             )}
           </Pressable>
 
-          <Pressable
-            onPress={playNext}
-            hitSlop={6}
-            accessibilityLabel="Next track"
-            style={styles.iconBtn}
-          >
-            <IconSkipForward
-              size={16}
-              color={isDark ? colors.text : '#EAE4D7'}
-            />
-          </Pressable>
+          {!isLiveStream && (
+            <Pressable
+              onPress={playNext}
+              hitSlop={6}
+              accessibilityLabel="Next track"
+              style={styles.iconBtn}
+            >
+              <IconSkipForward
+                size={16}
+                color={isDark ? colors.text : '#EAE4D7'}
+              />
+            </Pressable>
+          )}
 
           <Pressable
             onPress={closeMiniPlayer}
             hitSlop={6}
             accessibilityLabel="Dismiss mini player"
-            style={styles.iconBtn}
+            style={({ pressed }) => [
+              styles.closeCircleBtn,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(255, 255, 255, 0.06)'
+                  : 'rgba(255, 255, 255, 0.10)',
+                borderColor: isDark
+                  ? 'rgba(214, 179, 100, 0.22)'
+                  : 'rgba(212, 171, 96, 0.28)',
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
           >
             <IconClose
-              size={15}
-              color={isDark ? colors.textSecondary : '#A9BBB1'}
+              size={14}
+              color={isDark ? colors.textSecondary : '#D8E3DC'}
             />
           </Pressable>
         </View>
@@ -171,60 +247,100 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   progressBg: {
-    height: 3,
+    height: 2,
     width: '100%',
   },
   progressFill: {
-    height: 3,
+    height: 2,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+    paddingVertical: 10,
     gap: SPACING.sm,
   },
   leftCol: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: 10,
+    minWidth: 0,
   },
-  badgeCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: RADII.full,
+  badgeBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   titlesCol: {
     flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  titlePrimary: {
+    flexShrink: 1,
+  },
+  titleEditorial: {
+    fontFamily: FONTS.editorialSemiBold,
+    fontSize: 14.5,
   },
   titleGurmukhi: {
     fontFamily: FONTS.gurbaniMedium,
     fontSize: 14,
   },
-  titleEnglish: {
+  titleSecondary: {
     fontFamily: FONTS.uiRegular,
-    fontSize: 11,
+    fontSize: 11.5,
+  },
+  liveTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#E85D3F',
+    borderRadius: RADII.xs,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  liveTagText: {
+    fontFamily: FONTS.uiBold,
+    fontSize: 9,
+    lineHeight: 11,
+    letterSpacing: 0.7,
+    color: '#FFFFFF',
   },
   controlsCol: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.xs,
+    gap: 8,
   },
   playBtn: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: RADII.full,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconBtn: {
     width: 30,
     height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeCircleBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: RADII.full,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

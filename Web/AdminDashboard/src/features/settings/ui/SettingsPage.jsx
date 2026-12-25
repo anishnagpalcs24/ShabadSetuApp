@@ -1,30 +1,26 @@
 import { useEffect, useState } from "react";
-import { Shield, UserPlus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Shield, ShieldCheck } from "lucide-react";
 import useSettings from "../hooks/useSettings.js";
 import settingsService from "../services/settingsService.js";
 import useAuth from "../../authentication/hooks/useAuth.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
-import ModalDialog from "../../../shared/components/ModalDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
 import { formatDateTime } from "../../../shared/utils/formatters.js";
 
 export function SettingsPage() {
-  const { admin: currentAdmin, isSuperAdmin } = useAuth();
+  const { isSuperAdmin } = useAuth();
   const { data, loading, error, reload } = useSettings();
 
   const [devSharePct, setDevSharePct] = useState(30);
   const [allocNotes, setAllocNotes] = useState("");
-
-  const [showCreateAdmin, setShowCreateAdmin] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [newRole, setNewRole] = useState("admin");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState({ type: "", text: "" });
 
   const sevaAlloc = data?.settings?.seva_allocation;
+  const health = data?.serviceHealth || {};
 
   useEffect(() => {
     if (sevaAlloc) {
@@ -53,70 +49,20 @@ export function SettingsPage() {
     }
   };
 
-  const handleCreateAdmin = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await settingsService.createAdminAccount({
-        name: newName,
-        email: newEmail,
-        password: newPassword,
-        role: newRole,
-      });
-      setShowCreateAdmin(false);
-      setNewName("");
-      setNewEmail("");
-      setNewPassword("");
-      setNewRole("admin");
-      setNotice({ type: "success", text: "Administrator account created." });
-      reload();
-    } catch (err) {
-      setNotice({ type: "error", text: err.message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleAdminActive = async (row) => {
-    setBusy(true);
-    try {
-      await settingsService.updateAdminAccount(row.id, {
-        isActive: !row.is_active,
-      });
-      setNotice({
-        type: "success",
-        text: `${row.email} ${!row.is_active ? "activated" : "deactivated"}.`,
-      });
-      reload();
-    } catch (err) {
-      setNotice({ type: "error", text: err.message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Settings & Role Management</h1>
-          <p className="page-subtitle">
-            Manage Seva allocation transparency rules, administrator accounts,
-            and role-based access control.
-          </p>
-        </div>
-
-        {isSuperAdmin ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setShowCreateAdmin(true)}
-          >
-            <UserPlus size={15} />
-            <span>Add Administrator</span>
-          </button>
-        ) : null}
-      </div>
+      <PageHero
+        title="Settings"
+        subtitle="Manage Seva allocation transparency policies and role governance"
+        actions={
+          isSuperAdmin ? (
+            <Link to="/access-control" className="btn ac-add-btn">
+              <ShieldCheck size={15} />
+              <span>Access Control</span>
+            </Link>
+          ) : null
+        }
+      />
 
       {notice.text ? (
         <StateNotice
@@ -176,7 +122,7 @@ export function SettingsPage() {
         <section className="card card-warm">
           <div className="card-title-row">
             <div className="row">
-              <Shield size={17} color="#1E4639" />
+              <Shield size={17} color="#1D4ED8" />
               <h2 className="card-title">Role-Based Access Control</h2>
             </div>
           </div>
@@ -190,23 +136,75 @@ export function SettingsPage() {
             }}
           >
             <li>
-              <strong>Super Admin:</strong> Full access including Razorpay
-              refunds, verifying Gurdwara distribution transfers, creating/revoking
-              admin accounts, and system configuration.
+              <strong>Super Admin:</strong> Full access including Access Control
+              module assignment, Razorpay refunds, verifying distributions, and
+              audit logs.
             </li>
             <li>
-              <strong>Admin:</strong> Dashboard telemetry, payment inspection &
-              reconciliation, notifications, Daily Hukamnama checks, app content,
-              user moderation, and feedback resolution.
+              <strong>Admin:</strong> Access strictly limited to the specific
+              portal modules ticked for their account in Access Control.
             </li>
           </ul>
         </section>
       </div>
 
+      {/* System Integrations & Environment Status (non-secret) */}
+      <section className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">System Integrations & API Status</h2>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            Secret credentials are never exposed to the browser
+          </span>
+        </div>
+        <div className="stats-grid" style={{ marginBottom: 0 }}>
+          <div className="ac-kpi-card">
+            <div className="ac-kpi-label">PostgreSQL Database</div>
+            <div style={{ marginTop: 8 }}>
+              <StatusBadge
+                status={health.database === "connected" ? "healthy" : "unavailable"}
+                label={health.database || "Checking"}
+              />
+            </div>
+          </div>
+          <div className="ac-kpi-card">
+            <div className="ac-kpi-label">Firebase Cloud Messaging</div>
+            <div style={{ marginTop: 8 }}>
+              <StatusBadge
+                status={health.firebaseConfigured ? "healthy" : "degraded"}
+                label={health.firebaseConfigured ? "FCM Admin Ready" : "Pending"}
+              />
+            </div>
+          </div>
+          <div className="ac-kpi-card">
+            <div className="ac-kpi-label">Razorpay Seva</div>
+            <div style={{ marginTop: 8 }}>
+              <StatusBadge
+                status={health.razorpayConfigured ? "healthy" : "degraded"}
+                label={
+                  health.razorpayConfigured
+                    ? `Configured (${health.razorpayMode || "test"} mode)`
+                    : "Pending"
+                }
+              />
+            </div>
+          </div>
+          <div className="ac-kpi-card">
+            <div className="ac-kpi-label">Gurbani / Email / TZ</div>
+            <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: "var(--navy)" }}>
+              {health.gurbaniProvider || "igranth"} · {health.emailDeliveryMode || "console"} ·{" "}
+              {health.hukamnamaTimezone || "Asia/Kolkata"}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {isSuperAdmin ? (
         <section className="card">
           <div className="card-title-row">
-            <h2 className="card-title">Administrator Accounts</h2>
+            <h2 className="card-title">Administrator Accounts Summary</h2>
+            <Link to="/access-control" className="btn btn-secondary btn-sm">
+              Manage Accounts & Modules
+            </Link>
           </div>
 
           <DataTable
@@ -220,7 +218,12 @@ export function SettingsPage() {
                 header: "Administrator",
                 render: (r) => (
                   <div>
-                    <div style={{ fontWeight: 600 }}>{r.name}</div>
+                    <div style={{ fontWeight: 600 }}>
+                      {r.name}{" "}
+                      {r.username ? (
+                        <span style={{ color: "var(--forest)" }}>@{r.username}</span>
+                      ) : null}
+                    </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                       {r.email}
                     </div>
@@ -231,7 +234,11 @@ export function SettingsPage() {
                 key: "role",
                 header: "Role",
                 render: (r) => (
-                  <span className="role-chip">
+                  <span
+                    className={`role-chip ${
+                      r.role === "super_admin" ? "role-chip-gold" : ""
+                    }`}
+                  >
                     {r.role === "super_admin" ? "Super Admin" : "Admin"}
                   </span>
                 ),
@@ -248,96 +255,10 @@ export function SettingsPage() {
                 header: "Last Login (IST)",
                 render: (r) => formatDateTime(r.last_login_at),
               },
-              {
-                key: "actions",
-                header: "Action",
-                render: (r) =>
-                  r.id === currentAdmin?.id ? (
-                    <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                      Current session
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={busy}
-                      onClick={() => toggleAdminActive(r)}
-                    >
-                      {r.is_active ? "Deactivate" : "Reactivate"}
-                    </button>
-                  ),
-              },
             ]}
           />
         </section>
       ) : null}
-
-      <ModalDialog
-        open={showCreateAdmin}
-        onClose={() => setShowCreateAdmin(false)}
-        title="Add Administrator Account"
-      >
-        <form onSubmit={handleCreateAdmin} className="stack">
-          <div className="field">
-            <label htmlFor="new-a-name">Full Name</label>
-            <input
-              id="new-a-name"
-              className="input"
-              required
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="new-a-email">Email</label>
-            <input
-              id="new-a-email"
-              className="input"
-              type="email"
-              required
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="new-a-pass">Password (min 8 chars)</label>
-            <input
-              id="new-a-pass"
-              className="input"
-              type="password"
-              minLength={8}
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="new-a-role">Role</label>
-            <select
-              id="new-a-role"
-              className="select"
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value)}
-            >
-              <option value="admin">Admin</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
-          </div>
-
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowCreateAdmin(false)}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "Creating..." : "Create Account"}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
     </div>
   );
 }

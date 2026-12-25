@@ -249,6 +249,26 @@ export const analyticsService = {
     return insertRes.rows[0];
   },
 
+  async getLiveUsersNow({ windowMinutes = 15 } = {}) {
+    const mins = Math.min(Math.max(Number(windowMinutes) || 15, 1), 60);
+    const { rows } = await db.query(
+      `
+      SELECT COUNT(DISTINCT actor_id)::int AS live_users
+      FROM (
+        SELECT actor_key AS actor_id
+        FROM user_activity_events
+        WHERE occurred_at >= CURRENT_TIMESTAMP - ($1 || ' minutes')::interval
+        UNION
+        SELECT COALESCE('user:' || user_id::text, 'device:' || device_id) AS actor_id
+        FROM mobile_devices
+        WHERE last_seen_at >= CURRENT_TIMESTAMP - ($1 || ' minutes')::interval
+      ) live_actors
+      `,
+      [mins]
+    );
+    return Number(rows[0]?.live_users || 0);
+  },
+
   async getOverviewSnapshots(now = new Date()) {
     const todayIst = formatIstYmd(now);
     const weekStartIst = getMondayOfWeekYmd(todayIst);
@@ -258,7 +278,7 @@ export const analyticsService = {
     const prevWeekEndIst = addDaysYmd(weekStartIst, -1);
     const prevWeekStartIst = addDaysYmd(prevWeekEndIst, -6);
 
-    const [usersRes, activityRes, deviceFallbackRes] = await Promise.all([
+    const [usersRes, activityRes, deviceFallbackRes, liveUsersNow] = await Promise.all([
       db.query(
         `
         SELECT
@@ -295,6 +315,7 @@ export const analyticsService = {
         `,
         [todayIst, wauStartIst, mauStartIst]
       ),
+      this.getLiveUsersNow({ windowMinutes: 15 }).catch(() => 0),
     ]);
 
     const u = usersRes.rows[0] || {};
@@ -309,6 +330,7 @@ export const analyticsService = {
     return {
       timezone: IST_TZ,
       todayIst,
+      liveUsersNow: Number(liveUsersNow || 0),
       totalRegisteredUsers: Number(u.total_registered_users || 0),
       totalActiveUsers,
       dau,

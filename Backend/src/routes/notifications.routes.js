@@ -15,6 +15,9 @@ router.use(optionalAuthenticate);
 // POST /api/v1/notifications/register-device
 router.post("/register-device", registerMobileDevice);
 
+// PATCH /api/v1/notifications/device-token
+router.patch("/device-token", registerMobileDevice);
+
 // GET /api/v1/notifications?deviceId=...
 router.get("/", getMobileNotifications);
 

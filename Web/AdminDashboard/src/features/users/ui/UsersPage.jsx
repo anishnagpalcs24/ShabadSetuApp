@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Eye, ShieldBan, ShieldCheck } from "lucide-react";
+import { Eye, RefreshCw, Search, ShieldBan, ShieldCheck } from "lucide-react";
 import useUsers from "../hooks/useUsers.js";
 import usersService from "../services/usersService.js";
+import { useToast } from "../../../shared/context/toastContextObject.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
+import StatCard from "../../../shared/components/StatCard.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
-import ModalDialog from "../../../shared/components/ModalDialog.jsx";
+import SideDrawer from "../../../shared/components/SideDrawer.jsx";
+import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
 import {
   formatDateTime,
@@ -12,39 +16,41 @@ import {
 } from "../../../shared/utils/formatters.js";
 
 export function UsersPage() {
+  const toast = useToast();
   const { search, setSearch, status, setStatus, users, loading, error, reload } =
     useUsers();
 
   const [detail, setDetail] = useState(null);
+  const [confirmSuspendRow, setConfirmSuspendRow] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState({ type: "", text: "" });
 
   const openUserDetail = async (id) => {
     try {
       const res = await usersService.getDetail(id);
       setDetail(res);
     } catch (err) {
-      setMsg({ type: "error", text: err.message });
+      toast.error(err.message);
     }
   };
 
-  const toggleSuspension = async (userRow) => {
+  const toggleSuspension = async () => {
+    if (!confirmSuspendRow) return;
     setBusy(true);
     try {
-      const nextState = !userRow.is_suspended;
-      await usersService.updateStatus(userRow.id, nextState);
-      setMsg({
-        type: "success",
-        text: nextState
-          ? `${userRow.email} suspended.`
-          : `${userRow.email} reactivated.`,
-      });
-      if (detail?.user?.id === userRow.id) {
-        await openUserDetail(userRow.id);
+      const nextState = !confirmSuspendRow.is_suspended;
+      await usersService.updateStatus(confirmSuspendRow.id, nextState);
+      toast.success(
+        nextState
+          ? `${confirmSuspendRow.email} suspended.`
+          : `${confirmSuspendRow.email} reactivated.`
+      );
+      if (detail?.user?.id === confirmSuspendRow.id) {
+        await openUserDetail(confirmSuspendRow.id);
       }
+      setConfirmSuspendRow(null);
       reload();
     } catch (err) {
-      setMsg({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -52,54 +58,71 @@ export function UsersPage() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Users Management</h1>
-          <p className="page-subtitle">
-            Privacy-minimized overview of registered accounts, activity counts,
-            and support history.
-          </p>
-        </div>
-      </div>
-
-      {msg.text ? (
-        <StateNotice
-          type={msg.type}
-          message={msg.text}
-          onDismiss={() => setMsg({ type: "", text: "" })}
-        />
-      ) : null}
+      <PageHero
+        title="Users"
+        subtitle="Inspect registered mobile user accounts, activity metrics, and moderation status"
+        actions={
+          <button
+            type="button"
+            className="btn ac-add-btn"
+            disabled={loading}
+            onClick={reload}
+          >
+            <RefreshCw size={15} />
+            <span>Refresh</span>
+          </button>
+        }
+      />
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
-      <section className="card">
-        <search>
-          <div className="toolbar">
-            <div className="toolbar-group" style={{ flex: 1 }}>
-              <input
-                type="search"
-                className="input"
-                style={{ maxWidth: 280 }}
-                placeholder="Search by user name or email..."
-                aria-label="Search users"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <select
-                className="select"
-                style={{ width: 170 }}
-                aria-label="Filter account status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option value="">All Accounts</option>
-                <option value="active">Active</option>
-                <option value="suspended">Suspended</option>
-                <option value="verified">Verified Email</option>
-              </select>
-            </div>
+      <div className="grid-3">
+        <StatCard
+          title="Loaded Accounts"
+          value={loading ? "—" : formatNumber(users.length)}
+        />
+        <StatCard
+          title="Active Users"
+          value={loading ? "—" : formatNumber(users.filter((u) => !u.is_suspended).length)}
+        />
+        <StatCard
+          title="Suspended"
+          value={loading ? "—" : formatNumber(users.filter((u) => u.is_suspended).length)}
+        />
+      </div>
+
+      <section className="card stack">
+        <div className="ac-filter-bar">
+          <div className="ac-search-wrap">
+            <Search size={15} className="ac-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="input"
+              placeholder="Search by user name or email..."
+              aria-label="Search users"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
-        </search>
+
+          <div className="ac-segmented" role="group" aria-label="Filter account status">
+            {[
+              { id: "", label: "All" },
+              { id: "active", label: "Active" },
+              { id: "suspended", label: "Suspended" },
+              { id: "verified", label: "Verified" },
+            ].map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                className={`ac-seg-btn ${status === opt.id ? "active" : ""}`}
+                onClick={() => setStatus(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <DataTable
           caption="Registered mobile user accounts"
@@ -155,7 +178,7 @@ export function UsersPage() {
                     type="button"
                     className={`btn btn-sm ${r.is_suspended ? "btn-primary" : "btn-secondary"}`}
                     disabled={busy}
-                    onClick={() => toggleSuspension(r)}
+                    onClick={() => setConfirmSuspendRow(r)}
                   >
                     {r.is_suspended ? <ShieldCheck size={13} /> : <ShieldBan size={13} />}
                     <span>{r.is_suspended ? "Activate" : "Suspend"}</span>
@@ -167,10 +190,11 @@ export function UsersPage() {
         />
       </section>
 
-      <ModalDialog
+      <SideDrawer
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
-        title={detail?.user ? `User Activity · ${detail.user.name || detail.user.email}` : "User Activity"}
+        title={detail?.user ? detail.user.name || detail.user.email : "User Activity"}
+        subtitle={detail?.user?.email || ""}
       >
         {detail?.user ? (
           <div className="stack">
@@ -223,7 +247,26 @@ export function UsersPage() {
             </div>
           </div>
         ) : null}
-      </ModalDialog>
+      </SideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmSuspendRow)}
+        title={
+          confirmSuspendRow?.is_suspended
+            ? "Reactivate Mobile User?"
+            : "Suspend Mobile User?"
+        }
+        message={
+          confirmSuspendRow?.is_suspended
+            ? `Reactivating ${confirmSuspendRow?.email} restores sign-in access on ShabadSetu Mobile.`
+            : `Suspending ${confirmSuspendRow?.email} revokes their active refresh tokens and blocks account sign-in.`
+        }
+        confirmLabel={confirmSuspendRow?.is_suspended ? "Reactivate" : "Suspend User"}
+        confirmVariant={confirmSuspendRow?.is_suspended ? "primary" : "danger"}
+        busy={busy}
+        onCancel={() => setConfirmSuspendRow(null)}
+        onConfirm={toggleSuspension}
+      />
     </div>
   );
 }

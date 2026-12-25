@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import ModalDialog from "./ModalDialog.jsx";
 
 export function ConfirmDialog({
@@ -6,10 +7,23 @@ export function ConfirmDialog({
   message,
   confirmLabel = "Confirm",
   confirmVariant = "primary",
+  requirePhrase = "",
   busy = false,
   onCancel,
   onConfirm,
 }) {
+  const [typedPhrase, setTypedPhrase] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setTypedPhrase("");
+    }
+  }, [open]);
+
+  const phraseNeeded = String(requirePhrase || "").trim();
+  const phraseMatches =
+    !phraseNeeded || typedPhrase.trim().toUpperCase() === phraseNeeded.toUpperCase();
+
   return (
     <ModalDialog
       open={open}
@@ -29,16 +43,36 @@ export function ConfirmDialog({
             type="button"
             className={`btn btn-${confirmVariant}`}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || !phraseMatches}
           >
             {busy ? "Processing..." : confirmLabel}
           </button>
         </>
       }
     >
-      <p style={{ margin: 0, lineHeight: 1.55, color: "var(--text-secondary)" }}>
-        {message}
-      </p>
+      <div className="stack">
+        <p style={{ margin: 0, lineHeight: 1.55, color: "var(--text-secondary)" }}>
+          {message}
+        </p>
+
+        {phraseNeeded ? (
+          <div className="field">
+            <label htmlFor="confirm-phrase-input">
+              Type <code>{phraseNeeded}</code> to confirm this action
+            </label>
+            <input
+              id="confirm-phrase-input"
+              className="input"
+              value={typedPhrase}
+              placeholder={phraseNeeded}
+              onChange={(e) => setTypedPhrase(e.target.value)}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+            />
+          </div>
+        ) : null}
+      </div>
     </ModalDialog>
   );
 }

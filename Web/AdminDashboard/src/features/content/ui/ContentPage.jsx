@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { Edit3, Plus, Radio, Trash2 } from "lucide-react";
+import { Edit3, Plus, Search, Trash2 } from "lucide-react";
 import useContent from "../hooks/useContent.js";
 import contentService from "../services/contentService.js";
+import { useToast } from "../../../shared/context/toastContextObject.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
+import StatCard from "../../../shared/components/StatCard.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
 import ModalDialog from "../../../shared/components/ModalDialog.jsx";
+import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
 import { formatDateTime } from "../../../shared/utils/formatters.js";
 
@@ -23,32 +27,32 @@ const EMPTY_FORM = {
 };
 
 export function ContentPage() {
-  const { items, liveKirtan, maintenanceBanner, loading, error, reload } =
-    useContent();
+  const toast = useToast();
+  const { items, maintenanceBanner, loading, error, reload } = useContent();
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [kirtanState, setKirtanState] = useState({
-    enabled: true,
-    title: "Sri Harmandir Sahib",
-    streamUrl: "",
-  });
   const [maintState, setMaintState] = useState({
     enabled: false,
     title: "",
     message: "",
   });
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState({ type: "", text: "" });
+
+  const filteredItems = items.filter((item) => {
+    if (statusFilter !== "all" && item.status !== statusFilter) return false;
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(item.title || "").toLowerCase().includes(q) ||
+      String(item.body || "").toLowerCase().includes(q)
+    );
+  });
 
   useEffect(() => {
-    if (liveKirtan) {
-      setKirtanState({
-        enabled: liveKirtan.enabled !== false,
-        title: liveKirtan.title || "Sri Harmandir Sahib",
-        streamUrl: liveKirtan.streamUrl || "",
-      });
-    }
     if (maintenanceBanner) {
       setMaintState({
         enabled: Boolean(maintenanceBanner.enabled),
@@ -56,7 +60,7 @@ export function ContentPage() {
         message: maintenanceBanner.message || "",
       });
     }
-  }, [liveKirtan, maintenanceBanner]);
+  }, [maintenanceBanner]);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -100,41 +104,43 @@ export function ContentPage() {
       };
       if (form.id) {
         await contentService.update(form.id, payload);
-        setNotice({ type: "success", text: "Content item updated." });
+        toast.success("Content item updated.");
       } else {
         await contentService.create(payload);
-        setNotice({ type: "success", text: "Content item created." });
+        toast.success("Content item created.");
       }
       setModalOpen(false);
       reload();
     } catch (err) {
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = async () => {
+    if (!confirmDeleteId) return;
     setBusy(true);
     try {
-      await contentService.remove(id);
-      setNotice({ type: "success", text: "Content deleted." });
+      await contentService.remove(confirmDeleteId);
+      toast.success("Content item deleted.");
+      setConfirmDeleteId(null);
       reload();
     } catch (err) {
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
   };
 
-  const saveRuntimeConfig = async (key, val, okMsg) => {
+  const saveMaintenanceBanner = async () => {
     setBusy(true);
     try {
-      await contentService.updateRuntimeConfig(key, val);
-      setNotice({ type: "success", text: okMsg });
+      await contentService.updateRuntimeConfig("maintenance_banner", maintState);
+      toast.success("Maintenance banner configuration saved.");
       reload();
     } catch (err) {
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -142,171 +148,135 @@ export function ContentPage() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">App Content & Live Kirtan</h1>
-          <p className="page-subtitle">
-            Manage mobile announcements, promotional banners, maintenance notices,
-            and Live Kirtan configuration. Original Gurbani scriptures remain
-            strictly untouched.
-          </p>
-        </div>
-
-        <button type="button" className="btn btn-primary" onClick={openCreate}>
-          <Plus size={15} />
-          <span>New Content Item</span>
-        </button>
-      </div>
-
-      {notice.text ? (
-        <StateNotice
-          type={notice.type}
-          message={notice.text}
-          onDismiss={() => setNotice({ type: "", text: "" })}
-        />
-      ) : null}
+      <PageHero
+        title="App Content"
+        subtitle="Manage mobile announcements, featured cards, and global maintenance notices"
+        actions={
+          <button type="button" className="btn ac-add-btn" onClick={openCreate}>
+            <Plus size={15} />
+            <span>New Content</span>
+          </button>
+        }
+      />
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
-      <div className="grid-2">
-        <section className="card card-warm">
-          <div className="card-title-row">
-            <div className="row">
-              <Radio size={17} color="#1E4639" />
-              <h2 className="card-title">Live Kirtan Configuration</h2>
-            </div>
-            <StatusBadge status={kirtanState.enabled ? "active" : "disabled"} />
-          </div>
-
-          <div className="stack">
-            <label className="row" style={{ fontSize: 13.5, fontWeight: 600 }}>
-              <input
-                type="checkbox"
-                checked={kirtanState.enabled}
-                onChange={(e) =>
-                  setKirtanState((s) => ({ ...s, enabled: e.target.checked }))
-                }
-              />
-              Enable Live Kirtan stream card on Mobile
-            </label>
-            <div className="field">
-              <label htmlFor="lk-title">Display Title</label>
-              <input
-                id="lk-title"
-                className="input"
-                value={kirtanState.title}
-                onChange={(e) =>
-                  setKirtanState((s) => ({ ...s, title: e.target.value }))
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="lk-url">Audio Stream URL</label>
-              <input
-                id="lk-url"
-                className="input"
-                value={kirtanState.streamUrl}
-                onChange={(e) =>
-                  setKirtanState((s) => ({ ...s, streamUrl: e.target.value }))
-                }
-              />
-            </div>
-            <div>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={busy}
-                onClick={() =>
-                  saveRuntimeConfig(
-                    "live_kirtan",
-                    kirtanState,
-                    "Live Kirtan settings saved."
-                  )
-                }
-              >
-                Save Live Kirtan Config
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section className="card card-warm">
-          <div className="card-title-row">
-            <h2 className="card-title">Global Maintenance Banner</h2>
-            <StatusBadge status={maintState.enabled ? "warning" : "inactive"} />
-          </div>
-
-          <div className="stack">
-            <label className="row" style={{ fontSize: 13.5, fontWeight: 600 }}>
-              <input
-                type="checkbox"
-                checked={maintState.enabled}
-                onChange={(e) =>
-                  setMaintState((s) => ({ ...s, enabled: e.target.checked }))
-                }
-              />
-              Show maintenance banner inside mobile app
-            </label>
-            <div className="field">
-              <label htmlFor="maint-title">Banner Heading</label>
-              <input
-                id="maint-title"
-                className="input"
-                placeholder="e.g., Scheduled Server Maintenance"
-                value={maintState.title}
-                onChange={(e) =>
-                  setMaintState((s) => ({ ...s, title: e.target.value }))
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="maint-msg">Banner Message</label>
-              <input
-                id="maint-msg"
-                className="input"
-                placeholder="Online audio or Hukamnama may pause briefly..."
-                value={maintState.message}
-                onChange={(e) =>
-                  setMaintState((s) => ({ ...s, message: e.target.value }))
-                }
-              />
-            </div>
-            <div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={busy}
-                onClick={() =>
-                  saveRuntimeConfig(
-                    "maintenance_banner",
-                    maintState,
-                    "Maintenance banner configuration saved."
-                  )
-                }
-              >
-                Save Maintenance Banner
-              </button>
-            </div>
-          </div>
-        </section>
+      <div className="grid-3">
+        <StatCard
+          title="Published Items"
+          value={items.filter((i) => i.status === "published").length}
+          subtitle={`${items.length} total content entries`}
+        />
+        <StatCard
+          title="Scheduled Banners"
+          value={items.filter((i) => i.status === "scheduled").length}
+          subtitle="Queued for mobile display"
+        />
+        <StatCard
+          title="Maintenance Banner"
+          value={maintState.enabled ? "Active" : "Off"}
+          subtitle={maintState.title || "No banner shown"}
+        />
       </div>
 
-      <section className="card">
+      {/* Global Maintenance Banner Card (Live Kirtan Audio removed as requested) */}
+      <section className="card card-warm">
         <div className="card-title-row">
-          <h2 className="card-title">
-            Announcements, Featured Cards & Home Banners
-          </h2>
+          <h2 className="card-title">Global Maintenance Banner</h2>
+          <StatusBadge
+            status={maintState.enabled ? "warning" : "inactive"}
+            label={maintState.enabled ? "Active" : "Off"}
+          />
+        </div>
+
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="maint-title">Banner Heading</label>
+            <input
+              id="maint-title"
+              className="input"
+              placeholder="e.g., Scheduled Server Maintenance"
+              value={maintState.title}
+              onChange={(e) =>
+                setMaintState((s) => ({ ...s, title: e.target.value }))
+              }
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="maint-msg">Banner Message</label>
+            <input
+              id="maint-msg"
+              className="input"
+              placeholder="Some backend features may pause briefly..."
+              value={maintState.message}
+              onChange={(e) =>
+                setMaintState((s) => ({ ...s, message: e.target.value }))
+              }
+            />
+          </div>
+        </div>
+
+        <div className="row" style={{ justifyContent: "space-between", marginTop: 12 }}>
+          <label className="row" style={{ fontSize: 13.5, fontWeight: 600, cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={maintState.enabled}
+              onChange={(e) =>
+                setMaintState((s) => ({ ...s, enabled: e.target.checked }))
+              }
+            />
+            <span>Show maintenance banner inside mobile app</span>
+          </label>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={busy}
+            onClick={saveMaintenanceBanner}
+          >
+            Save Maintenance Banner
+          </button>
+        </div>
+      </section>
+
+      <section className="card stack">
+        <div className="ac-filter-bar">
+          <div className="ac-search-wrap">
+            <Search size={15} className="ac-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="input"
+              placeholder="Search announcements or banners..."
+              aria-label="Search app content"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <div className="ac-segmented" role="group" aria-label="Filter publish state">
+            {["all", "published", "draft", "scheduled"].map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`ac-seg-btn ${statusFilter === key ? "active" : ""}`}
+                onClick={() => setStatusFilter(key)}
+              >
+                {key.charAt(0).toUpperCase() + key.slice(1)}
+              </button>
+            ))}
+          </div>
         </div>
 
         <DataTable
           caption="App content entries"
           loading={loading}
-          rows={items}
-          emptyMessage="No promotional banners or announcements created yet."
+          rows={filteredItems}
+          emptyMessage="No promotional banners or announcements match this filter."
           columns={[
             {
               key: "title",
               header: "Title & Summary",
+              sortValue: (r) => r.title,
               render: (r) => (
                 <div>
                   <div style={{ fontWeight: 600 }}>{r.title}</div>
@@ -319,6 +289,7 @@ export function ContentPage() {
             {
               key: "content_type",
               header: "Type",
+              sortValue: (r) => r.content_type,
               render: (r) => (
                 <span style={{ textTransform: "capitalize" }}>
                   {r.content_type}
@@ -328,16 +299,19 @@ export function ContentPage() {
             {
               key: "status",
               header: "Status",
+              sortValue: (r) => r.status,
               render: (r) => <StatusBadge status={r.status} />,
             },
             {
               key: "scheduled_for",
               header: "Schedule / Updated",
+              sortValue: (r) => r.scheduled_for || r.updated_at,
               render: (r) => formatDateTime(r.scheduled_for || r.updated_at),
             },
             {
               key: "actions",
               header: "Actions",
+              sortable: false,
               render: (r) => (
                 <div className="row">
                   <button
@@ -352,9 +326,10 @@ export function ContentPage() {
                     type="button"
                     className="btn btn-secondary btn-sm"
                     disabled={busy}
-                    onClick={() => handleDelete(r.id)}
+                    onClick={() => setConfirmDeleteId(r.id)}
+                    style={{ color: "var(--danger)", borderColor: "#fecaca" }}
                   >
-                    <Trash2 size={13} color="#A63232" />
+                    <Trash2 size={13} />
                   </button>
                 </div>
               ),
@@ -451,7 +426,7 @@ export function ContentPage() {
               <input
                 id="c-action-label"
                 className="input"
-                placeholder="e.g., Listen Now"
+                placeholder="e.g., Read Now"
                 value={form.actionLabel}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, actionLabel: e.target.value }))
@@ -501,6 +476,17 @@ export function ContentPage() {
           </div>
         </form>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteId)}
+        title="Delete App Content Item?"
+        message="This will permanently delete this announcement or banner from PostgreSQL."
+        confirmLabel="Delete"
+        confirmVariant="danger"
+        busy={busy}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

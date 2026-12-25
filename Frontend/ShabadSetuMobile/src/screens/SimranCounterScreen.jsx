@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -30,20 +31,36 @@ const getLocalDateKey = (date = new Date()) => {
 };
 
 const STORAGE_KEY = 'shabadsetu_simran_counter';
-const GOALS = [11, 27, 54, 108];
+const PRESET_GOALS = [13, 130, 1300];
+const MAX_CUSTOM_GOAL = 99999;
+
+const parseGoalValue = value => {
+  const numeric =
+    typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isInteger(numeric) || numeric < 1 || numeric > MAX_CUSTOM_GOAL) {
+    return null;
+  }
+  return numeric;
+};
+
 const getDefaultState = () => ({
   date: getLocalDateKey(),
   count: 0,
-  goal: 27,
+  goal: PRESET_GOALS[0],
 });
 
 export const SimranCounterScreen = () => {
   const { colors, isDark } = useUserPreferences();
   const [counter, setCounter] = useState(getDefaultState);
+  const [customGoalInput, setCustomGoalInput] = useState('');
+  const [isEditingCustomGoal, setIsEditingCustomGoal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const writeLock = useRef(false);
+  const customInputRef = useRef(null);
+  const committedGoalRef = useRef(PRESET_GOALS[0]);
+  const skipNextBlurCommitRef = useRef(false);
   const tapScale = useRef(new Animated.Value(1)).current;
   const burstAnim = useRef(new Animated.Value(0)).current;
   const goalBadgeAnim = useRef(new Animated.Value(0)).current;
@@ -55,20 +72,25 @@ export const SimranCounterScreen = () => {
       .then(saved => {
         if (!active || !saved) return;
         const parsed = JSON.parse(saved);
+        const validGoal = parseGoalValue(parsed?.goal);
         if (
           !parsed ||
           !Number.isInteger(parsed.count) ||
           parsed.count < 0 ||
-          !GOALS.includes(parsed.goal)
+          validGoal === null
         ) {
           throw new Error('Saved Simran counter data is invalid.');
         }
         const next = {
           date: getLocalDateKey(),
           count: parsed.date === getLocalDateKey() ? parsed.count : 0,
-          goal: parsed.goal,
+          goal: validGoal,
         };
+        committedGoalRef.current = validGoal;
         setCounter(next);
+        setCustomGoalInput(
+          PRESET_GOALS.includes(validGoal) ? '' : String(validGoal),
+        );
         if (parsed.date !== next.date) {
           return AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         }
@@ -113,6 +135,7 @@ export const SimranCounterScreen = () => {
   };
 
   const triggerGoalCelebration = () => {
+    burstAnim.stopAnimation();
     burstAnim.setValue(0);
     Animated.timing(burstAnim, {
       toValue: 1,
@@ -128,10 +151,85 @@ export const SimranCounterScreen = () => {
     const today = getLocalDateKey();
     const count = counter.date === today ? counter.count : 0;
     const nextCount = count + 1;
-    if (count < counter.goal && nextCount >= counter.goal) {
+    const pendingCustom = isEditingCustomGoal
+      ? parseGoalValue(customGoalInput)
+      : null;
+    const activeGoal = pendingCustom ?? counter.goal;
+    if (isEditingCustomGoal) {
+      skipNextBlurCommitRef.current = true;
+      customInputRef.current?.blur();
+      setIsEditingCustomGoal(false);
+      setCustomGoalInput(
+        PRESET_GOALS.includes(activeGoal) ? '' : String(activeGoal),
+      );
+    }
+    committedGoalRef.current = activeGoal;
+    if (nextCount >= activeGoal) {
+      triggerGoalCelebration();
+      if (count >= activeGoal) {
+        goalBadgeAnim.stopAnimation();
+        goalBadgeAnim.setValue(0.92);
+        Animated.spring(goalBadgeAnim, {
+          toValue: 1,
+          friction: 5,
+          tension: 180,
+          useNativeDriver: true,
+        }).start();
+      }
+    }
+    return saveCounter({
+      ...counter,
+      goal: activeGoal,
+      date: today,
+      count: nextCount,
+    });
+  };
+
+  const selectPresetGoal = goal => {
+    if (isEditingCustomGoal) {
+      skipNextBlurCommitRef.current = true;
+      customInputRef.current?.blur();
+    }
+    setIsEditingCustomGoal(false);
+    setCustomGoalInput('');
+    if (todayCount >= goal && committedGoalRef.current > todayCount) {
       triggerGoalCelebration();
     }
-    return saveCounter({ ...counter, date: today, count: nextCount });
+    committedGoalRef.current = goal;
+    return saveCounter({ ...counter, goal });
+  };
+
+  const handleCustomGoalChange = rawText => {
+    const digitsOnly = rawText.replace(/[^0-9]/g, '');
+    setCustomGoalInput(digitsOnly);
+    const parsed = parseGoalValue(digitsOnly);
+    if (parsed !== null) {
+      setCounter(prev => ({ ...prev, goal: parsed }));
+    }
+  };
+
+  const commitCustomGoal = () => {
+    if (skipNextBlurCommitRef.current) {
+      skipNextBlurCommitRef.current = false;
+      setIsEditingCustomGoal(false);
+      return Promise.resolve();
+    }
+    setIsEditingCustomGoal(false);
+    const parsed = parseGoalValue(customGoalInput);
+    if (parsed === null) {
+      const fallbackGoal = committedGoalRef.current;
+      setCounter(prev => ({ ...prev, goal: fallbackGoal }));
+      setCustomGoalInput(
+        PRESET_GOALS.includes(fallbackGoal) ? '' : String(fallbackGoal),
+      );
+      return Promise.resolve();
+    }
+    if (todayCount >= parsed && committedGoalRef.current > todayCount) {
+      triggerGoalCelebration();
+    }
+    committedGoalRef.current = parsed;
+    setCustomGoalInput(PRESET_GOALS.includes(parsed) ? '' : String(parsed));
+    return saveCounter({ ...counter, goal: parsed });
   };
 
   const reset = () => {
@@ -150,6 +248,8 @@ export const SimranCounterScreen = () => {
     counter.date === getLocalDateKey() ? counter.count : 0;
   const progress = Math.min(100, (todayCount / counter.goal) * 100);
   const goalReached = todayCount >= counter.goal;
+  const isCustomGoalSelected =
+    isEditingCustomGoal || !PRESET_GOALS.includes(counter.goal);
   const ringOffset = RING_CIRCUMFERENCE * (1 - progress / 100);
 
   useEffect(() => {
@@ -256,6 +356,7 @@ export const SimranCounterScreen = () => {
     >
       <ScrollView
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <View
@@ -496,20 +597,15 @@ export const SimranCounterScreen = () => {
               />
             </View>
             <View style={styles.goalOptions}>
-              {GOALS.map(goal => {
-                const selected = counter.goal === goal;
+              {PRESET_GOALS.map(goal => {
+                const selected = !isEditingCustomGoal && counter.goal === goal;
                 return (
                   <Pressable
                     key={goal}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     disabled={saving}
-                    onPress={() => {
-                      if (todayCount >= goal && counter.goal > todayCount) {
-                        triggerGoalCelebration();
-                      }
-                      saveCounter({ ...counter, goal });
-                    }}
+                    onPress={() => selectPresetGoal(goal)}
                     style={[
                       styles.goalOption,
                       {
@@ -537,6 +633,48 @@ export const SimranCounterScreen = () => {
                   </Pressable>
                 );
               })}
+              <TextInput
+                ref={customInputRef}
+                accessibilityLabel="Custom daily Simran goal"
+                editable={!loading && !saving}
+                keyboardType="number-pad"
+                maxLength={5}
+                onBlur={commitCustomGoal}
+                onChangeText={handleCustomGoalChange}
+                onFocus={() => setIsEditingCustomGoal(true)}
+                onSubmitEditing={() => {
+                  customInputRef.current?.blur();
+                  commitCustomGoal();
+                }}
+                placeholder="Custom"
+                placeholderTextColor={
+                  isCustomGoalSelected
+                    ? themePalette.pillActiveText
+                    : colors.muted
+                }
+                returnKeyType="done"
+                selectionColor={
+                  isCustomGoalSelected
+                    ? themePalette.pillActiveText
+                    : themePalette.eyebrowText
+                }
+                style={[
+                  styles.goalOption,
+                  styles.customGoalInput,
+                  {
+                    backgroundColor: isCustomGoalSelected
+                      ? themePalette.pillActiveBg
+                      : themePalette.pillBg,
+                    borderColor: isCustomGoalSelected
+                      ? themePalette.pillActiveBorder
+                      : themePalette.pillBorder,
+                    color: isCustomGoalSelected
+                      ? themePalette.pillActiveText
+                      : colors.text,
+                  },
+                ]}
+                value={customGoalInput}
+              />
             </View>
           </View>
 
@@ -713,6 +851,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goalOptionText: { fontFamily: FONTS.uiSemiBold, fontSize: 13 },
+  customGoalInput: {
+    fontFamily: FONTS.uiSemiBold,
+    fontSize: 12.5,
+    height: 38,
+    paddingHorizontal: 6,
+    paddingVertical: 0,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+  },
   countButton: {
     width: '100%',
     minHeight: 50,

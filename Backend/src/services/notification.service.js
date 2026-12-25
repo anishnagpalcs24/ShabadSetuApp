@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import db, { withTransaction } from "../config/db.js";
 import fcmService from "./fcm.service.js";
+import { recordAdminAudit } from "../middleware/adminAuth.js";
 import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
 
@@ -58,16 +59,22 @@ export const notificationService = {
     let devices = [];
 
     if (notificationRow.target_audience === "admin_test") {
-      const explicitToken = notificationRow.action_params?.testFcmToken || null;
-      if (notificationRow.target_device_id) {
+      const explicitToken = String(
+        notificationRow.action_params?.testFcmToken || ""
+      ).trim();
+      if (explicitToken) {
+        devices = [
+          {
+            device_id: notificationRow.target_device_id || null,
+            fcm_token: explicitToken,
+          },
+        ];
+      } else if (notificationRow.target_device_id) {
         const res = await db.query(
           `SELECT device_id, fcm_token FROM mobile_devices WHERE device_id = $1`,
           [notificationRow.target_device_id]
         );
         devices = res.rows;
-      }
-      if (devices.length === 0 && explicitToken) {
-        devices = [{ device_id: null, fcm_token: explicitToken }];
       }
     } else {
       const { sql, params } = buildAudienceDevicesQuery({
@@ -214,11 +221,40 @@ export const notificationService = {
     }
 
     let resolvedDeviceId = targetDeviceId || targetFilter?.deviceId || null;
-    if (isTest && !resolvedDeviceId) {
+    if (isTest && !resolvedDeviceId && !testFcmToken) {
       const devRes = await db.query(
-        `SELECT device_id FROM mobile_devices WHERE notifications_enabled = TRUE ORDER BY last_seen_at DESC LIMIT 1`
+        `
+        SELECT device_id
+        FROM mobile_devices
+        WHERE notifications_enabled = TRUE
+          AND fcm_token IS NOT NULL
+          AND BTRIM(fcm_token) <> ''
+        ORDER BY last_seen_at DESC
+        LIMIT 1
+        `
       );
       resolvedDeviceId = devRes.rows[0]?.device_id || null;
+    }
+
+    if (isTest && !testFcmToken && !resolvedDeviceId) {
+      throw new AppError(
+        "Provide an FCM test device token or register an Android device with notifications enabled first.",
+        400
+      );
+    }
+
+    let cleanImageUrl = imageUrl ? String(imageUrl).trim() : null;
+    if (cleanImageUrl) {
+      let parsedImg;
+      try {
+        parsedImg = new URL(cleanImageUrl);
+      } catch {
+        throw new AppError("Notification image URL must be a valid https:// URL.", 400);
+      }
+      if (!["http:", "https:"].includes(parsedImg.protocol)) {
+        throw new AppError("Notification image URL must use http:// or https://.", 400);
+      }
+      cleanImageUrl = parsedImg.toString();
     }
 
     const schedDate = scheduledFor ? new Date(scheduledFor) : null;
@@ -272,7 +308,7 @@ export const notificationService = {
     const { rows } = await db.query(insertSql, [
       cleanTitle,
       cleanBody,
-      imageUrl ? String(imageUrl).trim() : null,
+      cleanImageUrl,
       resolvedType,
       normalizedAudience,
       resolvedUserId,
@@ -338,7 +374,7 @@ export const notificationService = {
     return results;
   },
 
-  async cancelNotification(id) {
+  async cancelNotification(id, { admin = null, ipAddress = null } = {}) {
     const { rows } = await db.query(
       `
       UPDATE notifications
@@ -354,16 +390,84 @@ export const notificationService = {
         404
       );
     }
+    if (admin) {
+      await recordAdminAudit({
+        adminId: admin.id,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "notification.cancelled",
+        targetType: "notification",
+        targetId: id,
+        details: { title: rows[0].title },
+        ipAddress,
+      });
+    }
     return rows[0];
   },
 
-  async listAdminNotifications({ limit = 50, offset = 0, status = "" } = {}) {
+  async cancelBulkNotifications(ids = [], { admin = null, ipAddress = null } = {}) {
+    const cleanIds = Array.from(
+      new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || "").trim()).filter(Boolean))
+    );
+    if (cleanIds.length === 0) {
+      throw new AppError("Select at least one scheduled notification.", 400);
+    }
+
+    const { rows } = await db.query(
+      `
+      UPDATE notifications
+      SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ANY($1::uuid[]) AND status IN ('draft', 'scheduled')
+      RETURNING id, title
+      `,
+      [cleanIds]
+    );
+
+    if (admin && rows.length > 0) {
+      await recordAdminAudit({
+        adminId: admin.id,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "notification.bulk_cancelled",
+        targetType: "notification",
+        targetId: `${rows.length}_items`,
+        details: { ids: rows.map((r) => r.id) },
+        ipAddress,
+      });
+    }
+
+    return { cancelledCount: rows.length, cancelledIds: rows.map((r) => r.id) };
+  },
+
+  async getAdminNotificationContext() {
+    const [settingsRes, logsRes] = await Promise.all([
+      db.query(
+        `SELECT setting_value FROM app_settings WHERE setting_key = 'hukamnama_scheduler' LIMIT 1`
+      ),
+      db.query(
+        `SELECT * FROM hukamnama_dispatch_logs ORDER BY hukamnama_date DESC LIMIT 20`
+      ),
+    ]);
+
+    return {
+      hukamnamaConfig: settingsRes.rows[0]?.setting_value || null,
+      hukamnamaLogs: logsRes.rows,
+      firebaseConfigured: fcmService.isConfigured(),
+    };
+  },
+
+  async listAdminNotifications({ limit = 50, offset = 0, status = "", type = "" } = {}) {
     const params = [];
-    let whereClause = "";
+    const where = [];
     if (status) {
       params.push(status);
-      whereClause = `WHERE n.status = $${params.length}`;
+      where.push(`n.status = $${params.length}`);
     }
+    if (type) {
+      params.push(type);
+      where.push(`n.type = $${params.length}`);
+    }
+    const whereClause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     params.push(Math.min(Math.max(Number(limit) || 50, 1), 100));
     params.push(Math.max(Number(offset) || 0, 0));
 
@@ -524,7 +628,7 @@ export const notificationService = {
       LEFT JOIN user_notifications un
         ON un.notification_id = n.id AND un.device_id = $1
       WHERE n.status = 'sent'
-        AND n.type = 'hukamnama'
+        AND (n.type = 'hukamnama' OR n.type = 'live_stream')
         AND (n.expires_at IS NULL OR n.expires_at > CURRENT_TIMESTAMP)
         AND (
           n.target_audience IN ('all', 'android', 'hukamnama_opted_in', 'hukamnama_subscribers', 'announcements_opted_in')
@@ -533,7 +637,7 @@ export const notificationService = {
           OR (n.target_audience = 'admin_test' AND n.target_device_id = $1)
         )
       ORDER BY COALESCE(n.sent_at, n.created_at) DESC
-      LIMIT LEAST($3, 1)
+      LIMIT LEAST($3, 10)
       `,
       [cleanDeviceId, userId || null, safeLimit]
     );

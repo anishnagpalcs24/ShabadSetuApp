@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthContext } from "./authContextObject.js";
 import authService from "../services/authService.js";
-import {
-  getStoredAdminToken,
-  setStoredAdminToken,
-} from "../../../shared/services/apiClient.js";
+import { setCsrfToken } from "../../../shared/services/apiClient.js";
+import { hasModuleAccess } from "../../../shared/constants/modules.js";
 
 export function AuthProvider({ children }) {
   const [admin, setAdmin] = useState(null);
@@ -19,17 +17,25 @@ export function AuthProvider({ children }) {
       const statusData = await authService.getStatus();
       setHasAdmin(Boolean(statusData?.hasAdmin));
 
-      const token = getStoredAdminToken();
-      if (token) {
+      try {
         const meData = await authService.getMe();
         setAdmin(meData?.admin || null);
-      } else {
-        setAdmin(null);
+      } catch (meErr) {
+        if (meErr?.status === 401 || meErr?.status === 403) {
+          setCsrfToken("");
+          setAdmin(null);
+        } else {
+          throw meErr;
+        }
       }
     } catch (err) {
-      setStoredAdminToken("");
+      setCsrfToken("");
       setAdmin(null);
-      if (err?.status === 404 || err?.message?.includes("Endpoint not found") || err?.message?.includes("Failed to fetch")) {
+      if (
+        err?.status === 404 ||
+        err?.message?.includes("Endpoint not found") ||
+        err?.message?.includes("Failed to fetch")
+      ) {
         setStatusError(
           "Backend Admin API is unreachable or outdated. Make sure the local Backend server is running on port 3000 or deploy the latest Backend to Vercel."
         );
@@ -45,7 +51,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const onUnauthorized = () => {
-      setStoredAdminToken("");
+      setCsrfToken("");
       setAdmin(null);
     };
     window.addEventListener("admin:unauthorized", onUnauthorized);
@@ -71,6 +77,11 @@ export function AuthProvider({ children }) {
     setAdmin(null);
   }, []);
 
+  const hasModule = useCallback(
+    (moduleKey) => hasModuleAccess(admin, moduleKey),
+    [admin]
+  );
+
   const value = useMemo(
     () => ({
       admin,
@@ -79,12 +90,23 @@ export function AuthProvider({ children }) {
       loading,
       isAuthenticated: Boolean(admin),
       isSuperAdmin: admin?.role === "super_admin",
+      hasModule,
       login,
       bootstrap,
       logout,
       refreshSession,
     }),
-    [admin, hasAdmin, statusError, loading, login, bootstrap, logout, refreshSession]
+    [
+      admin,
+      hasAdmin,
+      statusError,
+      loading,
+      hasModule,
+      login,
+      bootstrap,
+      logout,
+      refreshSession,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

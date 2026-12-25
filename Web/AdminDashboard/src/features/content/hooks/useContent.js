@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import contentService from "../services/contentService.js";
-import apiRequest from "../../../shared/services/apiClient.js";
 
 export function useContent() {
   const [items, setItems] = useState([]);
@@ -13,13 +12,10 @@ export function useContent() {
     setLoading(true);
     setError("");
     try {
-      const [contentRes, settingsRes] = await Promise.all([
-        contentService.list(),
-        apiRequest("/admin/settings"),
-      ]);
+      const contentRes = await contentService.list();
       setItems(contentRes?.items || []);
-      setLiveKirtan(settingsRes?.settings?.live_kirtan || null);
-      setMaintenanceBanner(settingsRes?.settings?.maintenance_banner || null);
+      setLiveKirtan(contentRes?.liveKirtan || null);
+      setMaintenanceBanner(contentRes?.maintenanceBanner || null);
     } catch (err) {
       setError(err.message || "Failed to load app content.");
     } finally {

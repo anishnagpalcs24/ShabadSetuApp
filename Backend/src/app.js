@@ -11,11 +11,14 @@ import logger from "./utils/logger.js";
 import AppError from "./utils/app-error.js";
 
 const app = express();
+app.set("trust proxy", 1);
 
 // Security headers
 app.use(
   helmet({
-    crossOriginResourcePolicy: { policy: "cross-origin" }
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    frameguard: { action: "deny" },
   })
 );
 
@@ -33,13 +36,16 @@ const defaultAllowedOrigins = [
 const devAllowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
   "http://localhost:3000",
   "http://127.0.0.1:3000"
 ];
 
 const envOrigins = [
   ...(env.CORS_ORIGIN ? env.CORS_ORIGIN.split(",") : []),
-  ...(env.FRONTEND_URL ? env.FRONTEND_URL.split(",") : [])
+  ...(env.FRONTEND_URL ? env.FRONTEND_URL.split(",") : []),
+  ...(process.env.ADMIN_PORTAL_URL ? process.env.ADMIN_PORTAL_URL.split(",") : [])
 ]
   .map((o) => o.trim().replace(/\/+$/, ""))
   .filter((o) => o && o !== "*");
@@ -88,6 +94,7 @@ const corsOptions = {
     "Accept",
     "Origin",
     "Cache-Control",
+    "X-CSRF-Token",
     "X-Razorpay-Signature",
     "X-Razorpay-Event-Id"
   ],
@@ -99,13 +106,13 @@ app.use(cors(corsOptions));// Enable pre-flight requests for all routes
 // Body parsing and cookies (preserve raw wire buffer for Razorpay webhook HMAC verification)
 app.use(
   express.json({
-    limit: "1mb",
+    limit: "2mb",
     verify: (req, _res, buf) => {
       req.rawBody = buf;
     }
   })
 );
-app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(cookieParser());
 
 // URL normalizer for serverless environments (strips /server.js or restores __vercel_path)

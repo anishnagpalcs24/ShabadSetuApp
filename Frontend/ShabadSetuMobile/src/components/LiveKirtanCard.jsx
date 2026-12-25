@@ -1,72 +1,106 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
+  ActivityIndicator,
   Image,
-  Linking,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { IconArrowRight, IconPlay, Radio } from './Icons';
+import { useAudioPlayerOptional } from '../context/AudioPlayerContext';
+import { LiveEqualizer, LivePulseDot } from './LiveIndicators';
+import { IconPause, IconPlay, Radio } from './Icons';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
-
-export const OFFICIAL_SGPC_LIVE_URL =
-  'https://sgpc.net/live-kirtan-sri-harmandir-sahib/';
 
 const sanctuaryThumb = require('../assets/images/hero-sanctuary.jpg');
 
 export const LiveKirtanCard = ({ colors }) => {
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState(null);
+  const audio = useAudioPlayerOptional();
+
+  const status = audio?.liveKirtanStatus || 'idle';
+  const error = audio?.liveKirtanError || null;
+
+  const isPlaying = status === 'playing';
+  const isBuffering = status === 'buffering';
+  const isActive = isPlaying || isBuffering;
 
   const isLightSurface = colors?.surface === '#FFFFFF';
   const themeGold = isLightSurface
     ? colors?.accent || '#9E7330'
     : colors?.accentGold || '#D6B364';
   const subtleGoldBorder = isLightSurface
-    ? 'rgba(158, 115, 48, 0.24)'
+    ? 'rgba(158, 115, 48, 0.28)'
     : 'rgba(214, 179, 100, 0.30)';
+  const activeBorder = isLightSurface ? colors.primary : themeGold;
 
-  const openOfficialBroadcast = async () => {
-    if (opening) return;
-
-    setOpening(true);
-    setError(null);
-
-    try {
-      await Linking.openURL(OFFICIAL_SGPC_LIVE_URL);
-    } catch {
-      setError("Unable to open SGPC's live broadcast. Please try again.");
-    } finally {
-      setOpening(false);
-    }
+  const handleTogglePlayback = () => {
+    audio?.toggleLiveKirtan?.();
   };
+
+  const footerText = isBuffering
+    ? 'Connecting to Sri Amritsar...'
+    : isPlaying
+      ? 'Playing Live · Sri Harmandir Sahib'
+      : 'Official SGPC broadcast · Courtesy: SGPC, Sri Amritsar';
+
+  const accessibilityLabel = isBuffering
+    ? 'Connecting to Sri Harmandir Sahib live Kirtan'
+    : isPlaying
+      ? 'Pause Sri Harmandir Sahib live Kirtan'
+      : 'Play Sri Harmandir Sahib live Kirtan';
 
   return (
     <Pressable
-      onPress={openOfficialBroadcast}
-      disabled={opening}
+      onPress={handleTogglePlayback}
       accessibilityRole="button"
-      accessibilityLabel="Open Sri Harmandir Sahib official live Kirtan"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ busy: isBuffering }}
       style={({ pressed }) => [
         styles.card,
         isLightSurface && styles.lightCardShadow,
         {
           backgroundColor: colors.surface,
-          borderColor: pressed ? themeGold : subtleGoldBorder,
-          opacity: opening ? 0.78 : pressed ? 0.94 : 1,
+          borderColor:
+            isActive || pressed ? activeBorder : subtleGoldBorder,
+          opacity: pressed ? 0.94 : 1,
         },
       ]}
     >
-      {/* Subtle fixed upper scrim for surface depth without Fabric layout loops */}
-      <View
+      {/* Seamless diagonal sheen across full card surface (no hard seam) */}
+      <Svg
         pointerEvents="none"
-        style={[
-          styles.topWash,
-          { backgroundColor: colors.surface_2 || colors.surfaceHover },
-        ]}
-      />
+        width="100%"
+        height="100%"
+        style={StyleSheet.absoluteFill}
+      >
+        <Defs>
+          <LinearGradient
+            id="liveKirtanCardSheen"
+            x1="0%"
+            y1="0%"
+            x2="100%"
+            y2="100%"
+          >
+            <Stop
+              offset="0%"
+              stopColor={isLightSurface ? '#D9BE87' : themeGold}
+              stopOpacity={isLightSurface ? 0.11 : 0.08}
+            />
+            <Stop
+              offset="62%"
+              stopColor={colors.surface}
+              stopOpacity={0}
+            />
+          </LinearGradient>
+        </Defs>
+        <Rect
+          width="100%"
+          height="100%"
+          fill="url(#liveKirtanCardSheen)"
+        />
+      </Svg>
 
       {/* Main Content Row */}
       <View style={styles.topRow}>
@@ -74,9 +108,11 @@ export const LiveKirtanCard = ({ colors }) => {
           style={[
             styles.thumbWrap,
             {
-              borderColor: isLightSurface
-                ? 'rgba(158, 115, 48, 0.32)'
-                : 'rgba(214, 179, 100, 0.38)',
+              borderColor: isActive
+                ? activeBorder
+                : isLightSurface
+                  ? 'rgba(158, 115, 48, 0.32)'
+                  : 'rgba(214, 179, 100, 0.38)',
               backgroundColor: colors.surface_2 || colors.surfaceHover,
             },
           ]}
@@ -94,7 +130,11 @@ export const LiveKirtanCard = ({ colors }) => {
             accessibilityLabel="Live broadcast"
             style={styles.liveBadge}
           >
-            <Radio size={12} color="#FFFFFF" />
+            {isPlaying ? (
+              <LivePulseDot active color="#FFFFFF" size={5} />
+            ) : (
+              <Radio size={12} color="#FFFFFF" />
+            )}
             <Text style={styles.liveBadgeText}>LIVE</Text>
           </View>
 
@@ -117,44 +157,76 @@ export const LiveKirtanCard = ({ colors }) => {
           style={[
             styles.playActionBtn,
             {
-              backgroundColor: isLightSurface
-                ? colors.primary
-                : 'rgba(214, 179, 100, 0.15)',
-              borderColor: isLightSurface
-                ? colors.primaryHover || colors.primary
-                : 'rgba(214, 179, 100, 0.52)',
+              backgroundColor: isPlaying
+                ? isLightSurface
+                  ? colors.primary
+                  : themeGold
+                : isLightSurface
+                  ? colors.primary
+                  : 'rgba(214, 179, 100, 0.15)',
+              borderColor: isActive
+                ? isLightSurface
+                  ? colors.accent || '#9E7330'
+                  : '#E8CC84'
+                : isLightSurface
+                  ? 'rgba(158, 115, 48, 0.52)'
+                  : 'rgba(214, 179, 100, 0.52)',
             },
           ]}
         >
-          <IconPlay
-            size={15}
-            color={isLightSurface ? colors.onPrimary : themeGold}
-          />
+          {isBuffering ? (
+            <ActivityIndicator
+              size="small"
+              color={isLightSurface ? '#F2D68B' : themeGold}
+            />
+          ) : isPlaying ? (
+            <IconPause
+              size={15}
+              color={isLightSurface ? '#F2D68B' : '#06162E'}
+            />
+          ) : (
+            <IconPlay
+              size={15}
+              color={isLightSurface ? '#F2D68B' : themeGold}
+            />
+          )}
         </View>
       </View>
 
-      {/* Footer Info & External Link Indicator */}
+      {/* Footer Info & Live Motion Indicator */}
       <View
         style={[
           styles.footerRow,
-          { borderTopColor: colors.borderSubtle || colors.border },
+          {
+            borderTopColor: isLightSurface
+              ? 'rgba(158, 115, 48, 0.18)'
+              : colors.borderSubtle || colors.border,
+          },
         ]}
       >
-        <Text
-          numberOfLines={1}
-          style={[styles.note, { color: colors.muted }]}
-        >
-          Official SGPC broadcast · Opens on sgpc.net
-        </Text>
-
-        <View style={styles.listenLinkWrap}>
-          <Text style={[styles.listenLinkText, { color: themeGold }]}>
-            Listen Live
+        <View style={styles.footerStatusWrap}>
+          {isPlaying ? (
+            <LiveEqualizer
+              active
+              color={isLightSurface ? colors.primary : themeGold}
+              size={13}
+            />
+          ) : null}
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.note,
+              {
+                color: isPlaying
+                  ? isLightSurface
+                    ? colors.primary
+                    : themeGold
+                  : colors.muted,
+              },
+            ]}
+          >
+            {footerText}
           </Text>
-          <IconArrowRight
-            size={14}
-            color={themeGold}
-          />
         </View>
       </View>
 
@@ -188,15 +260,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
 
-  topWash: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 76,
-    opacity: 0.24,
-  },
-
   topRow: {
     width: '100%',
     flexDirection: 'row',
@@ -223,18 +286,6 @@ const styles = StyleSheet.create({
     gap: 5,
   },
 
-  badge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 3,
-    borderRadius: RADII.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginBottom: 1,
-  },
-
   liveBadge: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -253,18 +304,6 @@ const styles = StyleSheet.create({
     lineHeight: 12,
     letterSpacing: 1.0,
     color: '#FFFFFF',
-  },
-
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: RADII.full,
-  },
-
-  badgeText: {
-    fontFamily: FONTS.uiBold,
-    fontSize: 10,
-    letterSpacing: 0.9,
   },
 
   title: {
@@ -296,26 +335,23 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
 
+  footerStatusWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+
   note: {
     flex: 1,
     fontFamily: FONTS.uiRegular,
     fontSize: 11.5,
   },
 
-  listenLinkWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-
-  listenLinkText: {
-    fontFamily: FONTS.uiSemiBold,
-    fontSize: 12,
-  },
-
   error: {
     fontFamily: FONTS.uiMedium,
     fontSize: 12,
+    lineHeight: 17,
   },
 });
 

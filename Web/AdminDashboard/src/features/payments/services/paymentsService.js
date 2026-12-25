@@ -1,7 +1,4 @@
-import apiRequest, {
-  API_BASE_URL,
-  getStoredAdminToken,
-} from "../../../shared/services/apiClient.js";
+import apiRequest from "../../../shared/services/apiClient.js";
 
 function toQueryString(params = {}) {
   const qs = new URLSearchParams();
@@ -32,18 +29,9 @@ export const paymentsService = {
     }),
 
   downloadCsv: async (filters) => {
-    const res = await fetch(
-      `${API_BASE_URL}/admin/payments/export${toQueryString(filters)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${getStoredAdminToken()}`,
-        },
-      }
-    );
-    if (!res.ok) {
-      throw new Error("CSV export failed.");
-    }
-    const blob = await res.blob();
+    const blob = await apiRequest(`/admin/payments/export${toQueryString(filters)}`, {
+      responseType: "blob",
+    });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

@@ -3,6 +3,7 @@ import { CheckCircle, Plus, ShieldAlert } from "lucide-react";
 import useDistributions from "../hooks/useDistributions.js";
 import distributionsService from "../services/distributionsService.js";
 import useAuth from "../../authentication/hooks/useAuth.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
 import StatCard from "../../../shared/components/StatCard.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
@@ -26,8 +27,22 @@ export function DistributionsPage() {
   const [transferReference, setTransferReference] = useState("");
   const [supportingRecord, setSupportingRecord] = useState("");
   const [notes, setNotes] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchTerm, setSearchTerm] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
+
+  const filteredDistributions = distributions.filter((r) => {
+    if (statusFilter !== "all" && r.verification_status !== statusFilter) {
+      return false;
+    }
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(r.society_name || "").toLowerCase().includes(q) ||
+      String(r.transfer_reference || "").toLowerCase().includes(q)
+    );
+  });
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -80,24 +95,20 @@ export function DistributionsPage() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Seva Distribution & Transparency</h1>
-          <p className="page-subtitle">
-            Auditable financial breakdown between ShabadSetu development allocation
-            and verified Gurdwara society transfers.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setShowCreate(true)}
-        >
-          <Plus size={15} />
-          <span>Record Gurdwara Transfer</span>
-        </button>
-      </div>
+      <PageHero
+        title="Seva Distribution"
+        subtitle="Auditable allocation between ShabadSetu operations and verified Gurdwara society transfers."
+        actions={
+          <button
+            type="button"
+            className="btn ac-add-btn"
+            onClick={() => setShowCreate(true)}
+          >
+            <Plus size={15} />
+            <span>Record Transfer</span>
+          </button>
+        }
+      />
 
       {msg.text ? (
         <StateNotice
@@ -132,19 +143,37 @@ export function DistributionsPage() {
         />
       </div>
 
-      <section className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">Distribution Ledger</h2>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            Entries start as Pending until Super Admin verifies the transfer receipt
-          </span>
+      <section className="card stack">
+        <div className="ac-filter-bar">
+          <input
+            type="search"
+            className="input"
+            style={{ maxWidth: 320 }}
+            placeholder="Search Gurdwara or transfer ref..."
+            aria-label="Search distributions"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+
+          <div className="ac-segmented" role="group" aria-label="Filter verification status">
+            {["all", "verified", "pending", "rejected"].map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`ac-seg-btn ${statusFilter === key ? "active" : ""}`}
+                onClick={() => setStatusFilter(key)}
+              >
+                {key.charAt(0).toUpperCase() + key.slice(1)}
+              </button>
+            ))}
+          </div>
         </div>
 
         <DataTable
           caption="Gurdwara Seva distribution entries"
           loading={loading}
-          rows={distributions}
-          emptyMessage="No Gurdwara distribution transfers recorded yet."
+          rows={filteredDistributions}
+          emptyMessage="No Gurdwara distribution transfers match this filter."
           columns={[
             {
               key: "society_name",

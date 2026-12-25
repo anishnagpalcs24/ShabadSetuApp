@@ -1,6 +1,8 @@
 import { Activity, Download, RefreshCw } from "lucide-react";
+import useAuth from "../../authentication/hooks/useAuth.js";
 import useReports from "../hooks/useReports.js";
 import paymentsService from "../../payments/services/paymentsService.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
 import StatCard from "../../../shared/components/StatCard.jsx";
 import TrendBarChart from "../../../shared/components/Charts.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
@@ -13,6 +15,7 @@ import {
 } from "../../../shared/utils/formatters.js";
 
 export function ReportsPage() {
+  const { isSuperAdmin, hasModule } = useAuth();
   const { data, loading, error, reload } = useReports();
 
   const kpis = data?.dashboard?.kpis || {};
@@ -20,51 +23,45 @@ export function ReportsPage() {
   const webhooks = data?.settings?.webhookDeliveries || [];
   const auditLogs = data?.settings?.auditLogs || [];
   const distSummary = data?.distributions?.summary || {};
-  const notifications = data?.notifications || [];
-
-  const totalDeliveredFcm = notifications.reduce(
-    (acc, n) => acc + Number(n.fcm_success_count || 0),
-    0
-  );
+  const totalNotifCount = data?.notificationsSummary?.totalCount ?? 0;
+  const totalDeliveredFcm = data?.notificationsSummary?.totalDeliveredFcm ?? 0;
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Reports, Service Health & Audit Logs</h1>
-          <p className="page-subtitle">
-            Payment, user growth, notification delivery, Seva distribution,
-            Razorpay webhook history, and API health status.
-          </p>
-        </div>
-
-        <div className="row">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => paymentsService.downloadCsv({})}
-          >
-            <Download size={15} />
-            <span>Export Payment CSV</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={loading}
-            onClick={reload}
-          >
-            <RefreshCw size={15} />
-            <span>Refresh Reports</span>
-          </button>
-        </div>
-      </div>
+      <PageHero
+        title="Reports & Health"
+        subtitle="Payment, user growth, notification delivery, Razorpay webhooks, and live service health"
+        actions={
+          <>
+            {hasModule("payments") ? (
+              <button
+                type="button"
+                className="btn ac-hero-ghost-btn"
+                onClick={() => paymentsService.downloadCsv({})}
+              >
+                <Download size={15} />
+                <span>Export CSV</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn ac-add-btn"
+              disabled={loading}
+              onClick={reload}
+            >
+              <RefreshCw size={15} />
+              <span>Refresh</span>
+            </button>
+          </>
+        }
+      />
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
       <section className="card card-warm">
         <div className="card-title-row">
           <div className="row">
-            <Activity size={17} color="#1E4639" />
+            <Activity size={17} color="#1D4ED8" />
             <h2 className="card-title">Live Backend Service Health</h2>
           </div>
           <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
@@ -122,7 +119,7 @@ export function ReportsPage() {
         />
         <StatCard
           title="Notification Report"
-          value={formatNumber(notifications.length)}
+          value={formatNumber(totalNotifCount)}
           subtitle={`Total FCM pushes delivered: ${formatNumber(totalDeliveredFcm)}`}
         />
         <StatCard
@@ -138,7 +135,7 @@ export function ReportsPage() {
           data={(data?.dashboard?.dailySeries || []).slice(-14)}
           valueKey="new_users"
           labelKey="date"
-          color="#0B2343"
+          color="#0F172A"
           formatValue={(v) => `${v} users`}
         />
         <TrendBarChart
@@ -146,7 +143,7 @@ export function ReportsPage() {
           data={data?.dashboard?.monthlyStats || []}
           valueKey="total_paise"
           labelKey="month"
-          color="#1E4639"
+          color="#1D4ED8"
           formatValue={formatCurrencyInr}
         />
       </div>
@@ -166,9 +163,9 @@ export function ReportsPage() {
             { key: "order_id", header: "Order ID" },
             { key: "payment_id", header: "Payment ID" },
             {
-              key: "status",
+              key: "processing_status",
               header: "Status",
-              render: (r) => <StatusBadge status={r.status} />,
+              render: (r) => <StatusBadge status={r.processing_status} />,
             },
             {
               key: "processed_at",
@@ -179,32 +176,34 @@ export function ReportsPage() {
         />
       </section>
 
-      <section className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">Administrator Audit Trail</h2>
-        </div>
-        <DataTable
-          caption="Administrator security audit log"
-          loading={loading}
-          rows={auditLogs}
-          emptyMessage="No administrator audit actions recorded yet."
-          columns={[
-            { key: "action", header: "Action" },
-            { key: "admin_email", header: "Admin" },
-            { key: "admin_role", header: "Role" },
-            {
-              key: "resource_type",
-              header: "Target",
-              render: (r) => `${r.resource_type || "—"} ${r.resource_id || ""}`,
-            },
-            {
-              key: "created_at",
-              header: "Time (IST)",
-              render: (r) => formatDateTime(r.created_at),
-            },
-          ]}
-        />
-      </section>
+      {isSuperAdmin ? (
+        <section className="card">
+          <div className="card-title-row">
+            <h2 className="card-title">Administrator Audit Trail</h2>
+          </div>
+          <DataTable
+            caption="Administrator security audit log"
+            loading={loading}
+            rows={auditLogs}
+            emptyMessage="No administrator audit actions recorded yet."
+            columns={[
+              { key: "action", header: "Action" },
+              { key: "admin_email", header: "Admin" },
+              { key: "admin_role", header: "Role" },
+              {
+                key: "resource_type",
+                header: "Target",
+                render: (r) => `${r.resource_type || "—"} ${r.resource_id || ""}`,
+              },
+              {
+                key: "created_at",
+                header: "Time (IST)",
+                render: (r) => formatDateTime(r.created_at),
+              },
+            ]}
+          />
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import useAnalytics from "../hooks/useAnalytics.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
 import StatCard from "../../../shared/components/StatCard.jsx";
 import TrendBarChart from "../../../shared/components/Charts.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
@@ -93,25 +94,21 @@ export function AnalyticsPage() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">User Analytics & App Growth</h1>
-          <p className="page-subtitle">
-            Real PostgreSQL activity, unique user counts, retention cohorts, and
-            period comparisons in <strong>Asia/Kolkata (IST)</strong>.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={loading}
-          onClick={reload}
-        >
-          <RefreshCw size={15} />
-          <span>Refresh</span>
-        </button>
-      </div>
+      <PageHero
+        title="User Analytics & App Growth"
+        subtitle="Real PostgreSQL activity, unique user counts, retention cohorts, and period comparisons in Asia/Kolkata (IST)."
+        actions={
+          <button
+            type="button"
+            className="btn ac-add-btn"
+            disabled={loading}
+            onClick={reload}
+          >
+            <RefreshCw size={15} />
+            <span>Refresh</span>
+          </button>
+        }
+      />
 
       {/* Date Filter Bar */}
       <section className="card card-warm">
@@ -134,7 +131,7 @@ export function AnalyticsPage() {
 
           {windowInfo.startDate && windowInfo.endDate ? (
             <span className="row" style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-              <Calendar size={14} color="#1E4639" />
+              <Calendar size={14} color="#1D4ED8" />
               <span>
                 Showing IST:{" "}
                 <strong>
@@ -276,7 +273,7 @@ export function AnalyticsPage() {
                 data={dailySeries}
                 valueKey="active_users"
                 labelKey="date"
-                color="#1E4639"
+                color="#1D4ED8"
                 formatValue={(v) => `${formatNumber(v)} active`}
               />
               <TrendBarChart
@@ -295,7 +292,7 @@ export function AnalyticsPage() {
                 data={weeklySeries}
                 valueKey="active_users"
                 labelKey="week_start"
-                color="#1E4639"
+                color="#1D4ED8"
                 formatValue={(v) => `${formatNumber(v)} active`}
               />
               <TrendBarChart
@@ -314,7 +311,7 @@ export function AnalyticsPage() {
                 data={monthlySeries}
                 valueKey="active_users"
                 labelKey="month"
-                color="#1E4639"
+                color="#1D4ED8"
                 formatValue={(v) => `${formatNumber(v)} active`}
               />
               <TrendBarChart
@@ -407,7 +404,7 @@ export function AnalyticsPage() {
         <section className="card">
           <div className="card-title-row">
             <div className="row">
-              <ShieldCheck size={17} color="#1E4639" />
+              <ShieldCheck size={17} color="#1D4ED8" />
               <h2 className="card-title">Cohort Retention Statistics</h2>
             </div>
             <span style={{ fontSize: 12, color: "var(--text-muted)" }}>

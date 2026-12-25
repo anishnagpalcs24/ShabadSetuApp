@@ -1,13 +1,30 @@
 import adminPortalService from "../services/adminPortal.service.js";
 import notificationService from "../services/notification.service.js";
 import hukamnamaScheduler from "../services/hukamnamaScheduler.service.js";
+import analyticsService from "../services/analytics.service.js";
 import { sendSuccess } from "../utils/api-response.js";
+
+export const getLiveUsersCount = async (req, res, next) => {
+  try {
+    const liveUsersNow = await analyticsService.getLiveUsersNow({
+      windowMinutes: 15,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Live users count fetched",
+      data: { liveUsersNow, windowMinutes: 15 },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 // Dashboard
 export const getDashboardOverview = async (req, res, next) => {
   try {
     const data = await adminPortalService.getDashboardOverview({
       days: req.query.days,
+      requesterRole: req.admin?.role,
     });
     return sendSuccess(res, {
       statusCode: 200,
@@ -148,15 +165,18 @@ export const verifyDistribution = async (req, res, next) => {
 // Notifications (Admin)
 export const listAdminNotifications = async (req, res, next) => {
   try {
-    const items = await notificationService.listAdminNotifications({
-      status: req.query.status,
-      type: req.query.type,
-      limit: req.query.limit,
-    });
+    const [items, context] = await Promise.all([
+      notificationService.listAdminNotifications({
+        status: req.query.status,
+        type: req.query.type,
+        limit: req.query.limit,
+      }),
+      notificationService.getAdminNotificationContext(),
+    ]);
     return sendSuccess(res, {
       statusCode: 200,
       message: "Notifications fetched",
-      data: { items },
+      data: { items, ...context },
     });
   } catch (error) {
     next(error);
@@ -217,6 +237,51 @@ export const cancelAdminNotification = async (req, res, next) => {
   }
 };
 
+export const cancelBulkNotifications = async (req, res, next) => {
+  try {
+    const result = await notificationService.cancelBulkNotifications(
+      req.body?.ids,
+      { admin: req.admin, ipAddress: req.ip }
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: `${result.cancelledCount} scheduled notification(s) cancelled`,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listDevices = async (req, res, next) => {
+  try {
+    const data = await adminPortalService.listDevices(req.query);
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Registered mobile devices fetched",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const clearDeviceFcmToken = async (req, res, next) => {
+  try {
+    const data = await adminPortalService.clearDeviceFcmToken(
+      req.params.deviceId,
+      { admin: req.admin, ipAddress: req.ip }
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Device FCM token cleared",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const triggerDailyHukamnamaCheck = async (req, res, next) => {
   try {
     const result = await hukamnamaScheduler.runDailyHukamnamaCheck({
@@ -236,14 +301,17 @@ export const triggerDailyHukamnamaCheck = async (req, res, next) => {
 // App Content
 export const listContent = async (req, res, next) => {
   try {
-    const items = await adminPortalService.listContent({
-      contentType: req.query.contentType,
-      status: req.query.status,
-    });
+    const [items, runtime] = await Promise.all([
+      adminPortalService.listContent({
+        contentType: req.query.contentType,
+        status: req.query.status,
+      }),
+      adminPortalService.getContentRuntimeSettings(),
+    ]);
     return sendSuccess(res, {
       statusCode: 200,
       message: "App content fetched",
-      data: { items },
+      data: { items, ...runtime },
     });
   } catch (error) {
     next(error);
@@ -346,11 +414,31 @@ export const updateUserStatus = async (req, res, next) => {
 // Support & Feedback
 export const listSupportTickets = async (req, res, next) => {
   try {
-    const tickets = await adminPortalService.listSupportTickets(req.query);
+    const result = await adminPortalService.listSupportTickets(req.query);
+    const tickets = Array.isArray(result) ? result : result.tickets || [];
     return sendSuccess(res, {
       statusCode: 200,
       message: "Support tickets fetched",
-      data: { tickets },
+      data: { tickets, total: result.total ?? tickets.length },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const bulkUpdateSupportTickets = async (req, res, next) => {
+  try {
+    const result = await adminPortalService.bulkUpdateSupportTickets({
+      ticketIds: req.body?.ids,
+      status: req.body?.status,
+      internalNotes: req.body?.internalNotes,
+      admin: req.admin,
+      ipAddress: req.ip,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: `${result.updatedCount} ticket(s) updated`,
+      data: result,
     });
   } catch (error) {
     next(error);
@@ -385,6 +473,21 @@ export const getSettingsAndReports = async (req, res, next) => {
     return sendSuccess(res, {
       statusCode: 200,
       message: "Settings and reports fetched",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getReportsOverview = async (req, res, next) => {
+  try {
+    const data = await adminPortalService.getReportsOverview({
+      requesterRole: req.admin.role,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Operational reports fetched",
       data,
     });
   } catch (error) {
@@ -437,6 +540,97 @@ export const updateAdminAccount = async (req, res, next) => {
       statusCode: 200,
       message: "Admin account updated",
       data: { account },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAccessControlOverview = async (req, res, next) => {
+  try {
+    const data = await adminPortalService.getAccessControlOverview();
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Access control overview fetched",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listAuditLogs = async (req, res, next) => {
+  try {
+    const auditLogs = await adminPortalService.listAuditLogs(req.query);
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Audit logs fetched",
+      data: { auditLogs },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const exportAuditLogsCsv = async (req, res, next) => {
+  try {
+    const csv = await adminPortalService.exportAuditLogsCsv(req.query);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="shabadsetu-audit-logs-${new Date().toISOString().slice(0, 10)}.csv"`
+    );
+    return res.status(200).send(csv);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const initiateAdminPasswordReset = async (req, res, next) => {
+  try {
+    const result = await adminPortalService.initiateAdminPasswordReset(
+      req.params.id,
+      {
+        actor: req.admin,
+        ipAddress: req.ip,
+      }
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "One-time password reset token generated",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const revokeAdminSessions = async (req, res, next) => {
+  try {
+    const result = await adminPortalService.revokeAdminSessions(req.params.id, {
+      actor: req.admin,
+      ipAddress: req.ip,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Administrator sessions revoked",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAdminAccount = async (req, res, next) => {
+  try {
+    const result = await adminPortalService.deleteAdminAccount(req.params.id, {
+      actor: req.admin,
+      ipAddress: req.ip,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Administrator account deleted",
+      data: result,
     });
   } catch (error) {
     next(error);

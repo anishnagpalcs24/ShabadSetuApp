@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Bell,
   CalendarClock,
   CheckCircle2,
   Play,
+  Plus,
+  Search,
   Send,
+  Settings,
   Smartphone,
-  Sparkles,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import useNotifications from "../hooks/useNotifications.js";
@@ -14,8 +16,12 @@ import notificationsService from "../services/notificationsService.js";
 import authService from "../../authentication/services/authService.js";
 import useAuth from "../../authentication/hooks/useAuth.js";
 import apiRequest from "../../../shared/services/apiClient.js";
+import { useToast } from "../../../shared/context/toastContextObject.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
+import StatCard from "../../../shared/components/StatCard.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
+import ModalDialog from "../../../shared/components/ModalDialog.jsx";
 import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
 import {
@@ -24,7 +30,15 @@ import {
   formatNumber,
 } from "../../../shared/utils/formatters.js";
 
+const RETENTION_HOURS = {
+  "24h": 24,
+  "3d": 72,
+  "7d": 168,
+  "30d": 720,
+};
+
 export function NotificationsPage() {
+  const toast = useToast();
   const { admin } = useAuth();
   const {
     items,
@@ -35,6 +49,23 @@ export function NotificationsPage() {
     error,
     reload,
   } = useNotifications();
+
+  const [activeTab, setActiveTab] = useState("history");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [selectedNotifIds, setSelectedNotifIds] = useState([]);
+
+  // Devices & FCM token management state
+  const [devices, setDevices] = useState([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [deviceSearch, setDeviceSearch] = useState("");
+  const [devicePushState, setDevicePushState] = useState("");
+  const [confirmClearDevice, setConfirmClearDevice] = useState(null);
+
+  // Modals
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [schedModalOpen, setSchedModalOpen] = useState(false);
+  const [confirmBroadcast, setConfirmBroadcast] = useState(false);
 
   // Composer state
   const [title, setTitle] = useState("");
@@ -58,9 +89,29 @@ export function NotificationsPage() {
     "Begin your day with the blessings of Gurbani. Tap to read today's Hukamnama on ShabadSetu."
   );
 
-  const [confirmBroadcast, setConfirmBroadcast] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState({ type: "", text: "" });
+
+  const loadDevices = useCallback(async () => {
+    setDevicesLoading(true);
+    try {
+      const res = await notificationsService.listDevices({
+        search: deviceSearch,
+        pushState: devicePushState,
+        limit: 150,
+      });
+      setDevices(res?.devices || []);
+    } catch (err) {
+      toast.error(err.message || "Failed to load registered devices.");
+    } finally {
+      setDevicesLoading(false);
+    }
+  }, [deviceSearch, devicePushState, toast]);
+
+  useEffect(() => {
+    if (activeTab === "devices") {
+      loadDevices();
+    }
+  }, [activeTab, loadDevices]);
 
   useEffect(() => {
     if (admin?.test_fcm_token && !testToken) {
@@ -83,12 +134,31 @@ export function NotificationsPage() {
     }
   }, [hukamnamaConfig]);
 
-  const RETENTION_HOURS = {
-    "24h": 24,
-    "3d": 72,
-    "7d": 168,
-    "30d": 720,
-  };
+  const stats = useMemo(() => {
+    const sent = items.filter((n) => n.status === "sent").length;
+    const fcmTotal = items.reduce(
+      (acc, n) => acc + Number(n.fcm_success_count || 0),
+      0
+    );
+    return {
+      total: items.length,
+      sent,
+      fcmTotal,
+    };
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return items.filter((n) => {
+      if (statusFilter !== "all" && n.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        String(n.title || "").toLowerCase().includes(q) ||
+        String(n.body || "").toLowerCase().includes(q) ||
+        String(n.type || "").toLowerCase().includes(q)
+      );
+    });
+  }, [items, searchTerm, statusFilter]);
 
   const resolveExpiresAt = (isTest = false) => {
     if (retentionPreset === "never") return null;
@@ -103,34 +173,10 @@ export function NotificationsPage() {
     return new Date(baseMs + hours * 60 * 60 * 1000).toISOString();
   };
 
-  const getRetentionLabel = () => {
-    switch (retentionPreset) {
-      case "24h":
-        return "24 hours";
-      case "3d":
-        return "3 days";
-      case "7d":
-        return "7 days";
-      case "30d":
-        return "30 days";
-      case "never":
-        return "Permanent (never auto-clears)";
-      case "custom":
-        return customExpiresAt
-          ? `Until ${formatDateTime(customExpiresAt)}`
-          : "Select custom expiry date & time";
-      default:
-        return "7 days";
-    }
-  };
-
   const validateRetention = (isTest = false) => {
     if (retentionPreset !== "custom") return true;
     if (!customExpiresAt) {
-      setNotice({
-        type: "error",
-        text: "Please select a custom expiry date & time, or choose a preset.",
-      });
+      toast.error("Please select a custom expiry date & time, or choose a preset.");
       return false;
     }
     const expMs = new Date(customExpiresAt).getTime();
@@ -139,10 +185,7 @@ export function NotificationsPage() {
         ? new Date(scheduledFor).getTime()
         : Date.now();
     if (Number.isNaN(expMs) || expMs <= baseMs) {
-      setNotice({
-        type: "error",
-        text: "Custom expiry time must be after the notification send time.",
-      });
+      toast.error("Custom expiry time must be after the notification send time.");
       return false;
     }
     return true;
@@ -169,23 +212,29 @@ export function NotificationsPage() {
   const handleDispatch = async (isTest = false) => {
     if (isTest && !validateRetention(true)) return;
     setBusy(true);
-    setNotice({ type: "", text: "" });
     try {
       if (isTest && testToken.trim()) {
         await authService.updateTestFcmToken(testToken.trim());
       }
       const res = await notificationsService.sendOrSchedule(buildPayload(isTest));
       const notif = res?.notification;
+      const fcm = res?.fcm;
       setConfirmBroadcast(false);
-      setNotice({
-        type: "success",
-        text: isTest
-          ? `Test notification logged (${notif?.fcm_success_count || 0} FCM device push sent).`
-          : notif?.status === "scheduled"
-          ? "Notification scheduled cleanly."
-          : `Notification delivered (In-App: ${notif?.in_app_count ?? 0}, FCM Sent: ${notif?.fcm_success_count ?? 0}).`,
-      });
+      if (fcm?.failureCount > 0 && fcm?.failureReasons?.length > 0) {
+        toast.error(
+          `Sent: ${fcm.successCount}, Failed: ${fcm.failureCount} (${fcm.failureReasons[0].code})`
+        );
+      } else {
+        toast.success(
+          isTest
+            ? `Test notification logged (${notif?.fcm_success_count || 0} FCM device push sent).`
+            : notif?.status === "scheduled"
+            ? "Notification scheduled cleanly."
+            : `Notification delivered (In-App: ${notif?.in_app_count ?? 0}, FCM Sent: ${notif?.fcm_success_count ?? 0}).`
+        );
+      }
       if (!isTest) {
+        setComposeOpen(false);
         setTitle("");
         setBody("");
         setImageUrl("");
@@ -196,7 +245,7 @@ export function NotificationsPage() {
       reload();
     } catch (err) {
       setConfirmBroadcast(false);
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -205,10 +254,7 @@ export function NotificationsPage() {
   const handleComposerSubmit = (e) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) {
-      setNotice({
-        type: "error",
-        text: "Notification title and message body are required.",
-      });
+      toast.error("Notification title and message body are required.");
       return;
     }
     if (!validateRetention(false)) {
@@ -225,10 +271,47 @@ export function NotificationsPage() {
     setBusy(true);
     try {
       await notificationsService.cancelScheduled(id);
-      setNotice({ type: "success", text: "Scheduled notification cancelled." });
+      toast.success("Scheduled notification cancelled.");
       reload();
     } catch (err) {
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBulkCancel = async () => {
+    const scheduledSelected = filteredItems
+      .filter((i) => selectedNotifIds.includes(i.id) && i.status === "scheduled")
+      .map((i) => i.id);
+
+    if (scheduledSelected.length === 0) {
+      toast.info("Select one or more scheduled notifications to cancel.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await notificationsService.cancelBulk(scheduledSelected);
+      toast.success(`${res.cancelledCount} scheduled notification(s) cancelled.`);
+      setSelectedNotifIds([]);
+      reload();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClearDeviceToken = async () => {
+    if (!confirmClearDevice) return;
+    setBusy(true);
+    try {
+      await notificationsService.clearDeviceToken(confirmClearDevice.device_id);
+      toast.success(`Cleared FCM token for ${confirmClearDevice.device_id}.`);
+      setConfirmClearDevice(null);
+      loadDevices();
+    } catch (err) {
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -251,13 +334,11 @@ export function NotificationsPage() {
           },
         },
       });
-      setNotice({
-        type: "success",
-        text: "Daily Hukamnama scheduler settings saved.",
-      });
+      setSchedModalOpen(false);
+      toast.success("Daily Hukamnama scheduler settings saved.");
       reload();
     } catch (err) {
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -265,18 +346,16 @@ export function NotificationsPage() {
 
   const handleRunHukamnamaCheck = async () => {
     setBusy(true);
-    setNotice({ type: "", text: "" });
     try {
       const res = await notificationsService.triggerHukamnamaCheck(true);
-      setNotice({
-        type: res?.status === "sent" ? "success" : "info",
-        text: `Hukamnama check (${res?.dateStr || "IST"}): ${res?.status}${
+      toast.info(
+        `Hukamnama check (${res?.dateStr || "IST"}): ${res?.status}${
           res?.reason ? ` — ${res.reason}` : ""
-        }`,
-      });
+        }`
+      );
       reload();
     } catch (err) {
-      setNotice({ type: "error", text: err.message });
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -284,575 +363,694 @@ export function NotificationsPage() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Notifications & Daily Hukamnama</h1>
-          <p className="page-subtitle">
-            Manage Android push notifications via Firebase Cloud Messaging, in-app
-            notices, and verified automatic Daily Hukamnama alerts.
-          </p>
-        </div>
-
-        <StatusBadge
-          status={firebaseConfigured ? "healthy" : "degraded"}
-          label={firebaseConfigured ? "FCM Admin Connected" : "FCM Env Pending"}
-        />
-      </div>
+      <PageHero
+        title="Notifications, Devices & Hukamnama"
+        subtitle="Manage push notifications, inspect registered FCM devices, and automate Daily Hukamnama delivery"
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn ac-hero-ghost-btn"
+              disabled={busy}
+              onClick={handleRunHukamnamaCheck}
+            >
+              <Play size={14} />
+              <span>Check Hukamnama</span>
+            </button>
+            <button
+              type="button"
+              className="btn ac-hero-ghost-btn"
+              onClick={() => setSchedModalOpen(true)}
+            >
+              <Settings size={14} />
+              <span>Scheduler</span>
+            </button>
+            <button
+              type="button"
+              className="btn ac-add-btn"
+              onClick={() => setComposeOpen(true)}
+            >
+              <Plus size={15} />
+              <span>New Notification</span>
+            </button>
+          </>
+        }
+      />
 
       {!firebaseConfigured ? (
         <StateNotice
           type="info"
-          message="In-app Notifications Center storage is active now. Add FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY to Backend environment variables to enable live Android push delivery via FCM."
-        />
-      ) : null}
-
-      {notice.text ? (
-        <StateNotice
-          type={notice.type}
-          message={notice.text}
-          onDismiss={() => setNotice({ type: "", text: "" })}
+          message="In-app Notifications Center storage is active. Add FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY to Backend environment variables to enable live Android FCM pushes."
         />
       ) : null}
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
-      {/* Daily Hukamnama Automation Section */}
-      <section className="card card-warm">
-        <div className="card-title-row">
-          <div className="row">
-            <Sparkles size={18} color="#9E7330" />
-            <h2 className="card-title">Automatic Daily Hukamnama Notification (IST)</h2>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={busy}
-            onClick={handleRunHukamnamaCheck}
-          >
-            <Play size={14} />
-            <span>Check Today&apos;s Hukamnama Now</span>
-          </button>
-        </div>
+      <div className="grid-3">
+        <StatCard
+          title="Sent Campaigns"
+          value={loading ? "—" : formatNumber(stats.sent)}
+          subtitle={`${formatNumber(stats.total)} total logged records`}
+        />
+        <StatCard
+          title="FCM Pushes Delivered"
+          value={loading ? "—" : formatNumber(stats.fcmTotal)}
+          subtitle="Verified Android FCM dispatches"
+        />
+        <StatCard
+          title="FCM Admin SDK"
+          value={firebaseConfigured ? "Connected" : "Pending"}
+          subtitle={
+            schedEnabled
+              ? `Daily Hukamnama: ${String(schedHour).padStart(2, "0")}:${String(
+                  schedMinute
+                ).padStart(2, "0")} IST`
+              : "Daily Hukamnama paused"
+          }
+        />
+      </div>
 
-        <p
-          style={{
-            marginTop: 0,
-            fontSize: 13,
-            color: "var(--text-secondary)",
-            lineHeight: 1.5,
-          }}
-        >
-          Verifies Sri Harmandir Sahib&apos;s live Hukamnama against the exact{" "}
-          <strong>Asia/Kolkata</strong> date before creating an in-app record and
-          pushing via FCM. Yesterday&apos;s Hukamnama stays visible until the next
-          day&apos;s Hukamnama notification arrives, and same-day duplicates are
-          blocked automatically.
-        </p>
-
-        <div className="grid-2">
-          <form onSubmit={handleSaveScheduler} className="stack">
-            <div className="row">
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 600 }}>
-                <input
-                  type="checkbox"
-                  checked={schedEnabled}
-                  onChange={(e) => setSchedEnabled(e.target.checked)}
-                />
-                Enable automatic daily dispatch
-              </label>
-            </div>
-
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label htmlFor="sched-hour">Check Start Hour (IST 0-23)</label>
-                <input
-                  id="sched-hour"
-                  className="input"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={schedHour}
-                  onChange={(e) => setSchedHour(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="sched-min">Check Start Minute</label>
-                <input
-                  id="sched-min"
-                  className="input"
-                  type="number"
-                  min={0}
-                  max={59}
-                  value={schedMinute}
-                  onChange={(e) => setSchedMinute(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="field">
-              <label htmlFor="sched-title">Hukamnama Push Title</label>
+      {/* Main Card with Search + Segmented Status Filter + View Switch */}
+      <section className="card stack">
+        <div className="ac-filter-bar">
+          {activeTab === "history" ? (
+            <div className="ac-search-wrap">
+              <Search size={15} className="ac-search-icon" aria-hidden="true" />
               <input
-                id="sched-title"
+                type="search"
                 className="input"
-                value={schedTitle}
-                onChange={(e) => setSchedTitle(e.target.value)}
+                placeholder="Search notification title, body, or category..."
+                aria-label="Search notifications"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-
-            <div className="field">
-              <label htmlFor="sched-body">Hukamnama Push Message</label>
-              <textarea
-                id="sched-body"
-                className="textarea"
-                rows={2}
-                value={schedBody}
-                onChange={(e) => setSchedBody(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <button type="submit" className="btn btn-secondary" disabled={busy}>
-                Save Scheduler Configuration
-              </button>
-            </div>
-          </form>
-
-          <div>
-            <h3 style={{ fontSize: 14, marginBottom: 8 }}>
-              Recent Daily Hukamnama Dispatch Logs
-            </h3>
-            <DataTable
-              caption="Daily Hukamnama verification and dispatch log"
-              rows={hukamnamaLogs}
-              emptyMessage="No automated checks recorded yet."
-              columns={[
-                {
-                  key: "hukamnama_date",
-                  header: "IST Date",
-                  render: (r) => formatDateOnly(r.hukamnama_date),
-                },
-                {
-                  key: "source_provider",
-                  header: "Source",
-                  render: (r) => r.source_provider || "banidb",
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  render: (r) => <StatusBadge status={r.status} />,
-                },
-                {
-                  key: "attempts",
-                  header: "Tries",
-                  numeric: true,
-                },
-                {
-                  key: "dispatched_at",
-                  header: "Dispatched / Note",
-                  render: (r) => (
-                    <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                      {r.dispatched_at
-                        ? formatDateTime(r.dispatched_at)
-                        : r.last_error || "Waiting"}
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Send / Schedule Manual Notification */}
-      <div className="grid-2">
-        <section className="card">
-          <div className="card-title-row">
-            <h2 className="card-title">Compose Notification</h2>
-            <Bell size={17} color="#1E4639" />
-          </div>
-
-          <form onSubmit={handleComposerSubmit} className="stack">
-            <div className="field">
-              <label htmlFor="notif-title">Notification Title</label>
+          ) : activeTab === "devices" ? (
+            <div className="ac-search-wrap">
+              <Search size={15} className="ac-search-icon" aria-hidden="true" />
               <input
-                id="notif-title"
+                type="search"
                 className="input"
-                required
-                placeholder="e.g., New Nitnem Audio Paath Added"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Search device ID or linked user email..."
+                aria-label="Search registered devices"
+                value={deviceSearch}
+                onChange={(e) => setDeviceSearch(e.target.value)}
               />
             </div>
-
-            <div className="field">
-              <label htmlFor="notif-body">Message Body</label>
-              <textarea
-                id="notif-body"
-                className="textarea"
-                rows={3}
-                required
-                placeholder="Write a clear, respectful message for ShabadSetu users..."
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-              />
+          ) : (
+            <div style={{ fontSize: 13.5, color: "var(--text-secondary)" }}>
+              Daily Sri Harmandir Sahib Hukamnama verification & dispatch audit (IST)
             </div>
+          )}
 
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label htmlFor="notif-type">Category</label>
-                <select
-                  id="notif-type"
-                  className="select"
-                  value={notificationType}
-                  onChange={(e) => setNotificationType(e.target.value)}
-                >
-                  <option value="announcement">Announcement</option>
-                  <option value="app_update">App Update</option>
-                  <option value="maintenance">Maintenance Notice</option>
-                  <option value="gurbani">Gurbani Info</option>
-                  <option value="hukamnama">Hukamnama</option>
-                </select>
+          <div className="row" style={{ gap: 8 }}>
+            {activeTab === "history" ? (
+              <div className="ac-segmented" role="group" aria-label="Filter notification status">
+                {["all", "sent", "scheduled", "cancelled"].map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`ac-seg-btn ${statusFilter === key ? "active" : ""}`}
+                    onClick={() => setStatusFilter(key)}
+                  >
+                    {key.charAt(0).toUpperCase() + key.slice(1)}
+                  </button>
+                ))}
               </div>
-              <div className="field">
-                <label htmlFor="notif-route">Tap Open Destination</label>
-                <select
-                  id="notif-route"
-                  className="select"
-                  value={actionRoute}
-                  onChange={(e) => setActionRoute(e.target.value)}
-                >
-                  <option value="Notifications">Notifications Screen</option>
-                  <option value="Hukamnama">Daily Hukamnama Screen</option>
-                  <option value="Home">Home Screen</option>
-                  <option value="Reader">Gurbani Reader</option>
-                  <option value="Nitnem">Daily Nitnem</option>
-                  <option value="AudioLibrary">Audio Paath</option>
-                  <option value="Seva">Seva Screen</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label htmlFor="notif-audience">Target Audience</label>
-                <select
-                  id="notif-audience"
-                  className="select"
-                  value={targetAudience}
-                  onChange={(e) => setTargetAudience(e.target.value)}
-                >
-                  <option value="all">All Eligible Users</option>
-                  <option value="android">Android Devices</option>
-                  <option value="hukamnama_subscribers">
-                    Hukamnama Subscribers
-                  </option>
-                  <option value="specific_user">Specific User Email</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="notif-schedule">Schedule For Later (optional)</label>
-                <input
-                  id="notif-schedule"
-                  className="input"
-                  type="datetime-local"
-                  value={scheduledFor}
-                  onChange={(e) => setScheduledFor(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {targetAudience === "specific_user" ? (
-              <div className="field">
-                <label htmlFor="notif-user-email">Target User Email</label>
-                <input
-                  id="notif-user-email"
-                  className="input"
-                  type="email"
-                  required
-                  placeholder="user@example.com"
-                  value={targetEmail}
-                  onChange={(e) => setTargetEmail(e.target.value)}
-                />
-              </div>
+            ) : activeTab === "devices" ? (
+              <select
+                className="select"
+                style={{ width: 170 }}
+                aria-label="Filter device FCM status"
+                value={devicePushState}
+                onChange={(e) => setDevicePushState(e.target.value)}
+              >
+                <option value="">All Devices</option>
+                <option value="fcm_ready">FCM Token Ready</option>
+                <option value="missing_token">Missing Token</option>
+                <option value="disabled">Push Disabled</option>
+              </select>
             ) : null}
 
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label htmlFor="notif-retention">Keep Visible For (Auto-Clear)</label>
-                <select
-                  id="notif-retention"
-                  className="select"
-                  value={retentionPreset}
-                  onChange={(e) => setRetentionPreset(e.target.value)}
-                >
-                  <option value="24h">24 Hours</option>
-                  <option value="3d">3 Days</option>
-                  <option value="7d">7 Days (Recommended)</option>
-                  <option value="30d">30 Days</option>
-                  <option value="never">Keep Permanently (Never Auto-Clear)</option>
-                  <option value="custom">Custom Expiry Date &amp; Time</option>
-                </select>
-              </div>
-              {retentionPreset === "custom" ? (
-                <div className="field">
-                  <label htmlFor="notif-expires-at">Expires At</label>
-                  <input
-                    id="notif-expires-at"
-                    className="input"
-                    type="datetime-local"
-                    required
-                    value={customExpiresAt}
-                    onChange={(e) => setCustomExpiresAt(e.target.value)}
-                  />
-                </div>
-              ) : (
-                <div className="field">
-                  <label htmlFor="notif-image">Optional Image URL</label>
-                  <input
-                    id="notif-image"
-                    className="input"
-                    type="url"
-                    placeholder="https://..."
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                  />
-                </div>
-              )}
-            </div>
-
-            {retentionPreset === "custom" ? (
-              <div className="field">
-                <label htmlFor="notif-image">Optional Image URL</label>
-                <input
-                  id="notif-image"
-                  className="input"
-                  type="url"
-                  placeholder="https://..."
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                />
-              </div>
-            ) : null}
-
-            <div className="row" style={{ justifyContent: "space-between", paddingTop: 4 }}>
+            <div className="ac-segmented" role="tablist" aria-label="View mode">
               <button
                 type="button"
-                className="btn btn-secondary"
-                disabled={busy || !title.trim() || !body.trim()}
-                onClick={() => handleDispatch(true)}
+                role="tab"
+                aria-selected={activeTab === "history"}
+                className={`ac-seg-btn ${activeTab === "history" ? "active" : ""}`}
+                onClick={() => setActiveTab("history")}
               >
-                <Smartphone size={15} />
-                <span>Send Test Notification</span>
+                History
               </button>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {scheduledFor ? <CalendarClock size={15} /> : <Send size={15} />}
-                <span>{scheduledFor ? "Schedule Notification" : "Send Now"}</span>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "devices"}
+                className={`ac-seg-btn ${activeTab === "devices" ? "active" : ""}`}
+                onClick={() => setActiveTab("devices")}
+              >
+                Registered Devices
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "hukamnama"}
+                className={`ac-seg-btn ${activeTab === "hukamnama" ? "active" : ""}`}
+                onClick={() => setActiveTab("hukamnama")}
+              >
+                Hukamnama Logs
               </button>
             </div>
-          </form>
-        </section>
-
-        <section className="card">
-          <div className="card-title-row">
-            <h2 className="card-title">Live Mobile Preview & Test Device</h2>
           </div>
+        </div>
 
-          <div className="push-preview">
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: "var(--text-muted)",
-                marginBottom: 8,
-                textTransform: "uppercase",
-              }}
+        {activeTab === "history" && selectedNotifIds.length > 0 ? (
+          <div className="notice notice-info">
+            <span>{selectedNotifIds.length} notification(s) selected</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={busy}
+              onClick={handleBulkCancel}
             >
-              Android Notification Tray Preview
+              <XCircle size={13} />
+              <span>Cancel Selected Scheduled</span>
+            </button>
+          </div>
+        ) : null}
+
+        {activeTab === "history" ? (
+          <DataTable
+            caption="Sent and scheduled push/in-app notifications"
+            loading={loading}
+            selectable
+            selectedIds={selectedNotifIds}
+            onSelectionChange={setSelectedNotifIds}
+            rows={filteredItems}
+            emptyMessage="No notifications match this filter."
+            columns={[
+              {
+                key: "title",
+                header: "Notification",
+                sortValue: (r) => r.title,
+                render: (r) => (
+                  <div>
+                    <div style={{ fontWeight: 600, color: "var(--navy)" }}>
+                      {r.title}{" "}
+                      {r.is_test || r.target_audience === "admin_test" ? (
+                        <span className="badge badge-neutral">Test</span>
+                      ) : null}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "var(--text-muted)",
+                        maxWidth: 360,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {r.body}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "type",
+                header: "Type",
+                sortValue: (r) => r.type,
+                render: (r) => (
+                  <span style={{ fontSize: 12, textTransform: "capitalize" }}>
+                    {r.type || "announcement"}
+                  </span>
+                ),
+              },
+              {
+                key: "target_audience",
+                header: "Audience",
+                sortValue: (r) => r.target_audience,
+              },
+              {
+                key: "status",
+                header: "Status",
+                sortValue: (r) => r.status,
+                render: (r) => <StatusBadge status={r.status} />,
+              },
+              {
+                key: "delivery",
+                header: "FCM / In-App / Reads",
+                numeric: true,
+                sortValue: (r) => Number(r.fcm_success_count || 0),
+                render: (r) => (
+                  <span style={{ fontSize: 12 }}>
+                    <CheckCircle2
+                      size={12}
+                      color="#15803D"
+                      style={{ verticalAlign: "middle", marginRight: 3 }}
+                    />
+                    {formatNumber(r.fcm_success_count)} /{" "}
+                    {formatNumber(r.in_app_count)} /{" "}
+                    {formatNumber(r.read_count ?? 0)}
+                  </span>
+                ),
+              },
+              {
+                key: "created_at",
+                header: "Time (IST)",
+                sortValue: (r) => r.sent_at || r.scheduled_for || r.created_at,
+                render: (r) =>
+                  formatDateTime(r.sent_at || r.scheduled_for || r.created_at),
+              },
+              {
+                key: "actions",
+                header: "Actions",
+                sortable: false,
+                render: (r) =>
+                  r.status === "scheduled" ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={() => handleCancel(r.id)}
+                    >
+                      <XCircle size={13} />
+                      <span>Cancel</span>
+                    </button>
+                  ) : (
+                    "—"
+                  ),
+              },
+            ]}
+          />
+        ) : activeTab === "devices" ? (
+          <DataTable
+            caption="Registered mobile devices and FCM token health"
+            loading={devicesLoading}
+            rows={devices}
+            emptyMessage="No mobile installations match this filter."
+            columns={[
+              {
+                key: "device_id",
+                header: "Device / Installation",
+                sortValue: (r) => r.device_id,
+                render: (r) => (
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>{r.device_id}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                      {r.user_email || "Anonymous device"} · {r.platform || "android"}{" "}
+                      {r.app_version ? `v${r.app_version}` : ""}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "has_fcm_token",
+                header: "FCM Token",
+                sortValue: (r) => (r.has_fcm_token ? 1 : 0),
+                render: (r) =>
+                  r.has_fcm_token ? (
+                    <StatusBadge
+                      status="active"
+                      label={`Active (${r.fcm_token_preview || "masked"})`}
+                    />
+                  ) : (
+                    <StatusBadge status="warning" label="Missing Token" />
+                  ),
+              },
+              {
+                key: "notifications_enabled",
+                header: "Preferences",
+                sortable: false,
+                render: (r) => (
+                  <div className="row" style={{ gap: 5 }}>
+                    <span className="module-pill">
+                      Push: {r.notifications_enabled ? "On" : "Off"}
+                    </span>
+                    <span className="module-pill">
+                      Hukamnama: {r.hukamnama_enabled ? "On" : "Off"}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: "last_seen_at",
+                header: "Last Seen (IST)",
+                sortValue: (r) => r.last_seen_at,
+                render: (r) => formatDateTime(r.last_seen_at),
+              },
+              {
+                key: "actions",
+                header: "Token Action",
+                sortable: false,
+                render: (r) =>
+                  r.has_fcm_token ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={() => setConfirmClearDevice(r)}
+                      style={{ color: "var(--danger)", borderColor: "#fecaca" }}
+                    >
+                      <Trash2 size={12} />
+                      <span>Clear Token</span>
+                    </button>
+                  ) : (
+                    "—"
+                  ),
+              },
+            ]}
+          />
+        ) : (
+          <DataTable
+            caption="Daily Hukamnama verification and dispatch log"
+            loading={loading}
+            rows={hukamnamaLogs}
+            emptyMessage="No automated checks recorded yet."
+            columns={[
+              {
+                key: "hukamnama_date",
+                header: "IST Date",
+                sortValue: (r) => r.hukamnama_date,
+                render: (r) => formatDateOnly(r.hukamnama_date),
+              },
+              {
+                key: "source_provider",
+                header: "Source",
+                render: (r) => r.source_provider || "banidb",
+              },
+              {
+                key: "ang_number",
+                header: "Ang",
+                numeric: true,
+                render: (r) => r.ang_number || "—",
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (r) => <StatusBadge status={r.status} />,
+              },
+              {
+                key: "attempts",
+                header: "Tries",
+                numeric: true,
+              },
+              {
+                key: "dispatched_at",
+                header: "Dispatched / Note",
+                render: (r) => (
+                  <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    {r.dispatched_at
+                      ? formatDateTime(r.dispatched_at)
+                      : r.last_error || "Waiting"}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
+      </section>
+
+      {/* Compose Notification Modal */}
+      <ModalDialog
+        open={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        title="New Notification"
+      >
+        <p className="ac-modal-sub">
+          Send an immediate push, schedule a campaign, or send a test notification to your device
+        </p>
+
+        <form onSubmit={handleComposerSubmit} className="stack">
+          <div className="field">
+            <label htmlFor="notif-title">Title</label>
+            <input
+              id="notif-title"
+              className="input"
+              required
+              placeholder="e.g., New Nitnem Audio Paath Added"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="notif-body">Message Body</label>
+            <textarea
+              id="notif-body"
+              className="textarea"
+              rows={3}
+              required
+              placeholder="Write a concise notification message..."
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </div>
+
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="notif-type">Category</label>
+              <select
+                id="notif-type"
+                className="select"
+                value={notificationType}
+                onChange={(e) => setNotificationType(e.target.value)}
+              >
+                <option value="announcement">Announcement</option>
+                <option value="app_update">App Update</option>
+                <option value="maintenance">Maintenance Notice</option>
+                <option value="gurbani">Gurbani Info</option>
+                <option value="hukamnama">Hukamnama</option>
+              </select>
             </div>
-            <div className="push-preview-card">
-              <div
-                className="row"
-                style={{ justifyContent: "space-between", marginBottom: 4 }}
+            <div className="field">
+              <label htmlFor="notif-route">Tap Screen</label>
+              <select
+                id="notif-route"
+                className="select"
+                value={actionRoute}
+                onChange={(e) => setActionRoute(e.target.value)}
               >
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--forest)" }}>
-                  ShabadSetu · {notificationType.replace("_", " ")}
-                </span>
-                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>now</span>
-              </div>
-              <div style={{ fontWeight: 700, fontSize: 14, color: "var(--navy)" }}>
-                {title || "Notification title appears here"}
-              </div>
-              <p
-                style={{
-                  margin: "4px 0 0",
-                  fontSize: 13,
-                  lineHeight: 1.45,
-                  color: "var(--text-secondary)",
-                }}
-              >
-                {body || "Compose a message on the left to preview how it renders on Android."}
-              </p>
-              {imageUrl ? (
-                <img
-                  src={imageUrl}
-                  alt="Notification attachment preview"
-                  style={{
-                    marginTop: 8,
-                    width: "100%",
-                    maxHeight: 140,
-                    objectFit: "cover",
-                    borderRadius: 8,
-                  }}
-                />
-              ) : null}
-              <div style={{ marginTop: 8, fontSize: 11, color: "var(--gold)" }}>
-                Tap destination: {actionRoute} · Visibility: {getRetentionLabel()}
-              </div>
+                <option value="Notifications">Notifications Screen</option>
+                <option value="Hukamnama">Daily Hukamnama</option>
+                <option value="Home">Home Screen</option>
+                <option value="Reader">Gurbani Reader</option>
+                <option value="Nitnem">Daily Nitnem</option>
+                <option value="AudioLibrary">Audio Paath</option>
+                <option value="Seva">Seva Screen</option>
+              </select>
             </div>
           </div>
 
-          <div className="field" style={{ marginTop: 16 }}>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="notif-audience">Audience</label>
+              <select
+                id="notif-audience"
+                className="select"
+                value={targetAudience}
+                onChange={(e) => setTargetAudience(e.target.value)}
+              >
+                <option value="all">All Eligible Users</option>
+                <option value="android">Android Devices</option>
+                <option value="hukamnama_subscribers">Hukamnama Subscribers</option>
+                <option value="specific_user">Specific User Email</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="notif-schedule">Schedule For (Optional)</label>
+              <input
+                id="notif-schedule"
+                className="input"
+                type="datetime-local"
+                value={scheduledFor}
+                onChange={(e) => setScheduledFor(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {targetAudience === "specific_user" ? (
+            <div className="field">
+              <label htmlFor="notif-user-email">Target User Email</label>
+              <input
+                id="notif-user-email"
+                className="input"
+                type="email"
+                required
+                placeholder="user@example.com"
+                value={targetEmail}
+                onChange={(e) => setTargetEmail(e.target.value)}
+              />
+            </div>
+          ) : null}
+
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="notif-retention">Visibility / Auto-Clear</label>
+              <select
+                id="notif-retention"
+                className="select"
+                value={retentionPreset}
+                onChange={(e) => setRetentionPreset(e.target.value)}
+              >
+                <option value="24h">24 Hours</option>
+                <option value="3d">3 Days</option>
+                <option value="7d">7 Days</option>
+                <option value="30d">30 Days</option>
+                <option value="never">Permanent</option>
+                <option value="custom">Custom Date</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="notif-image">Image URL (Optional)</label>
+              <input
+                id="notif-image"
+                className="input"
+                type="url"
+                placeholder="https://..."
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {retentionPreset === "custom" ? (
+            <div className="field">
+              <label htmlFor="notif-expires-at">Expires At</label>
+              <input
+                id="notif-expires-at"
+                className="input"
+                type="datetime-local"
+                required
+                value={customExpiresAt}
+                onChange={(e) => setCustomExpiresAt(e.target.value)}
+              />
+            </div>
+          ) : null}
+
+          <div className="field">
             <label htmlFor="admin-test-token">
-              Administrator Test Device FCM Token (saved to your admin profile)
+              Test Device FCM Token (Optional, for test push only)
             </label>
             <input
               id="admin-test-token"
               className="input"
-              placeholder="Paste Android emulator/device FCM registration token..."
+              placeholder="Paste Android FCM token..."
               value={testToken}
               onChange={(e) => setTestToken(e.target.value)}
             />
           </div>
-        </section>
-      </div>
 
-      {/* History */}
-      <section className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">Notification History & Delivery Stats</h2>
-        </div>
+          <div className="row" style={{ justifyContent: "space-between", paddingTop: 4 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={busy || !title.trim() || !body.trim()}
+              onClick={() => handleDispatch(true)}
+            >
+              <Smartphone size={15} />
+              <span>Send Test</span>
+            </button>
 
-        <DataTable
-          caption="Sent and scheduled push/in-app notifications"
-          loading={loading}
-          rows={items}
-          emptyMessage="No notifications have been sent yet."
-          columns={[
-            {
-              key: "title",
-              header: "Notification",
-              render: (r) => (
-                <div>
-                  <div style={{ fontWeight: 600 }}>
-                    {r.title}{" "}
-                    {r.is_test ? (
-                      <span className="badge badge-neutral">Test</span>
-                    ) : null}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: "var(--text-muted)",
-                      maxWidth: 360,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {r.body}
-                  </div>
-                </div>
-              ),
-            },
-            {
-              key: "type",
-              header: "Type",
-              render: (r) => (
-                <span style={{ fontSize: 12, textTransform: "capitalize" }}>
-                  {r.type || r.notification_type || "announcement"}
-                </span>
-              ),
-            },
-            {
-              key: "target_audience",
-              header: "Audience",
-            },
-            {
-              key: "status",
-              header: "Status",
-              render: (r) => <StatusBadge status={r.status} />,
-            },
-            {
-              key: "delivery",
-              header: "FCM / In-App / Reads",
-              numeric: true,
-              render: (r) => (
-                <span style={{ fontSize: 12 }}>
-                  <CheckCircle2
-                    size={12}
-                    color="#1F6E4A"
-                    style={{ verticalAlign: "middle", marginRight: 3 }}
-                  />
-                  {formatNumber(r.fcm_success_count)} /{" "}
-                  {formatNumber(r.in_app_count)} /{" "}
-                  {formatNumber(r.read_count ?? 0)}
-                </span>
-              ),
-            },
-            {
-              key: "created_at",
-              header: "Time (IST)",
-              render: (r) =>
-                formatDateTime(r.sent_at || r.scheduled_for || r.created_at),
-            },
-            {
-              key: "expires_at",
-              header: "Visibility / Expires",
-              render: (r) => {
-                if (!r.expires_at) {
-                  return (
-                    <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                      {r.type === "hukamnama"
-                        ? "Until next Hukamnama"
-                        : "Permanent"}
-                    </span>
-                  );
-                }
-                const expired = new Date(r.expires_at).getTime() <= Date.now();
-                return (
-                  <span
-                    style={{
-                      fontSize: 12,
-                      color: expired ? "var(--text-muted)" : "var(--text-secondary)",
-                    }}
-                  >
-                    {formatDateTime(r.expires_at)}
-                    {expired ? " (Expired)" : ""}
-                  </span>
-                );
-              },
-            },
-            {
-              key: "actions",
-              header: "Action",
-              render: (r) =>
-                r.status === "scheduled" ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busy}
-                    onClick={() => handleCancel(r.id)}
-                  >
-                    <XCircle size={13} />
-                    <span>Cancel</span>
-                  </button>
-                ) : (
-                  "—"
-                ),
-            },
-          ]}
-        />
-      </section>
+            <div className="row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setComposeOpen(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {scheduledFor ? <CalendarClock size={15} /> : <Send size={15} />}
+                <span>{scheduledFor ? "Schedule" : "Send Now"}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Hukamnama Scheduler Modal */}
+      <ModalDialog
+        open={schedModalOpen}
+        onClose={() => setSchedModalOpen(false)}
+        title="Daily Hukamnama Automation Settings"
+      >
+        <p className="ac-modal-sub">
+          Automatically verifies Sri Harmandir Sahib&apos;s daily Hukamnama in Asia/Kolkata timezone
+        </p>
+
+        <form onSubmit={handleSaveScheduler} className="stack">
+          <label className="row" style={{ fontSize: 13.5, fontWeight: 600 }}>
+            <input
+              type="checkbox"
+              checked={schedEnabled}
+              onChange={(e) => setSchedEnabled(e.target.checked)}
+            />
+            <span>Enable automatic daily dispatch</span>
+          </label>
+
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="sched-hour">Check Start Hour (IST 0–23)</label>
+              <input
+                id="sched-hour"
+                className="input"
+                type="number"
+                min={0}
+                max={23}
+                value={schedHour}
+                onChange={(e) => setSchedHour(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="sched-min">Check Start Minute</label>
+              <input
+                id="sched-min"
+                className="input"
+                type="number"
+                min={0}
+                max={59}
+                value={schedMinute}
+                onChange={(e) => setSchedMinute(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="sched-title">Hukamnama Push Title</label>
+            <input
+              id="sched-title"
+              className="input"
+              value={schedTitle}
+              onChange={(e) => setSchedTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="sched-body">Hukamnama Push Message</label>
+            <textarea
+              id="sched-body"
+              className="textarea"
+              rows={2}
+              value={schedBody}
+              onChange={(e) => setSchedBody(e.target.value)}
+            />
+          </div>
+
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setSchedModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              Save Settings
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       <ConfirmDialog
         open={confirmBroadcast}
@@ -862,6 +1060,17 @@ export function NotificationsPage() {
         busy={busy}
         onCancel={() => setConfirmBroadcast(false)}
         onConfirm={() => handleDispatch(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmClearDevice)}
+        title="Clear Device FCM Token?"
+        message={`Clearing the stored FCM token for device "${confirmClearDevice?.device_id}" stops push notifications until that installation re-registers a fresh token.`}
+        confirmLabel="Clear Token"
+        confirmVariant="danger"
+        busy={busy}
+        onCancel={() => setConfirmClearDevice(null)}
+        onConfirm={handleClearDeviceToken}
       />
     </div>
   );

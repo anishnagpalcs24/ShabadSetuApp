@@ -3,7 +3,7 @@ export function TrendBarChart({
   data = [],
   valueKey = "value",
   labelKey = "label",
-  color = "#1E4639",
+  color = "#1D4ED8",
   formatValue = (v) => String(v),
 }) {
   if (!data || data.length === 0) {

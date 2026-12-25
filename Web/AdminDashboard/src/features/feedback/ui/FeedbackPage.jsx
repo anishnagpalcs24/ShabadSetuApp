@@ -1,14 +1,25 @@
-import { useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CheckCircle, MessageSquare, RefreshCw, Search } from "lucide-react";
 import useFeedback from "../hooks/useFeedback.js";
 import feedbackService from "../services/feedbackService.js";
+import apiRequest from "../../../shared/services/apiClient.js";
+import { useToast } from "../../../shared/context/toastContextObject.js";
+import PageHero from "../../../shared/components/PageHero.jsx";
+import StatCard from "../../../shared/components/StatCard.jsx";
 import DataTable from "../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
-import ModalDialog from "../../../shared/components/ModalDialog.jsx";
+import SideDrawer from "../../../shared/components/SideDrawer.jsx";
 import StateNotice from "../../../shared/components/StateNotice.jsx";
 import { formatDateTime } from "../../../shared/utils/formatters.js";
 
+function derivePriority(category) {
+  if (category === "bug") return { status: "danger", label: "High" };
+  if (category === "support") return { status: "warning", label: "Medium" };
+  return { status: "neutral", label: "Normal" };
+}
+
 export function FeedbackPage() {
+  const toast = useToast();
   const {
     status,
     setStatus,
@@ -20,12 +31,26 @@ export function FeedbackPage() {
     reload,
   } = useFeedback();
 
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
   const [activeTicket, setActiveTicket] = useState(null);
   const [ticketStatus, setTicketStatus] = useState("open");
   const [adminResponse, setAdminResponse] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState({ type: "", text: "" });
+
+  const filteredTickets = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return tickets;
+    return tickets.filter(
+      (t) =>
+        String(t.subject || "").toLowerCase().includes(q) ||
+        String(t.message || "").toLowerCase().includes(q) ||
+        String(t.user_email || t.contact_email || t.device_id || "")
+          .toLowerCase()
+          .includes(q)
+    );
+  }, [tickets, searchTerm]);
 
   const openTicket = (row) => {
     setActiveTicket(row);
@@ -44,11 +69,29 @@ export function FeedbackPage() {
         adminResponse,
         internalNotes,
       });
-      setMsg({ type: "success", text: "Support ticket updated." });
+      toast.success("Support ticket updated.");
       setActiveTicket(null);
       reload();
     } catch (err) {
-      setMsg({ type: "error", text: err.message });
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBulkStatus = async (nextStatus) => {
+    if (selectedIds.length === 0) return;
+    setBusy(true);
+    try {
+      const res = await apiRequest("/admin/feedback/bulk", {
+        method: "POST",
+        body: { ids: selectedIds, status: nextStatus },
+      });
+      toast.success(`${res.updatedCount} ticket(s) marked as ${nextStatus.replace("_", " ")}.`);
+      setSelectedIds([]);
+      reload();
+    } catch (err) {
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -56,29 +99,51 @@ export function FeedbackPage() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Feedback & Support</h1>
-          <p className="page-subtitle">
-            Review mobile user feedback, bug reports, feature requests and support
-            queries with internal notes and resolution tracking.
-          </p>
-        </div>
-      </div>
-
-      {msg.text ? (
-        <StateNotice
-          type={msg.type}
-          message={msg.text}
-          onDismiss={() => setMsg({ type: "", text: "" })}
-        />
-      ) : null}
+      <PageHero
+        title="Feedback & Support"
+        subtitle="Review mobile user feedback, bug reports, priority triage, and support resolutions"
+        actions={
+          <button
+            type="button"
+            className="btn ac-add-btn"
+            disabled={loading}
+            onClick={reload}
+          >
+            <RefreshCw size={15} />
+            <span>Refresh</span>
+          </button>
+        }
+      />
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
-      <section className="card">
-        <div className="toolbar">
-          <div className="toolbar-group">
+      <div className="grid-3">
+        <StatCard title="Total Tickets" value={loading ? "—" : tickets.length} />
+        <StatCard
+          title="Open"
+          value={loading ? "—" : tickets.filter((t) => t.status === "open").length}
+        />
+        <StatCard
+          title="Resolved"
+          value={loading ? "—" : tickets.filter((t) => t.status === "resolved").length}
+        />
+      </div>
+
+      <section className="card stack">
+        <div className="ac-filter-bar">
+          <div className="ac-search-wrap">
+            <Search size={15} className="ac-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="input"
+              placeholder="Search subject, message, email, or device..."
+              aria-label="Search feedback tickets"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <div className="row" style={{ gap: 8 }}>
             <select
               className="select"
               style={{ width: 170 }}
@@ -92,30 +157,65 @@ export function FeedbackPage() {
               <option value="feature">Feature Request</option>
               <option value="support">Support Query</option>
             </select>
-            <select
-              className="select"
-              style={{ width: 160 }}
-              aria-label="Filter by status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">All Statuses</option>
-              <option value="open">Open</option>
-              <option value="in_progress">In Progress</option>
-              <option value="resolved">Resolved</option>
-            </select>
+
+            <div className="ac-segmented" role="group" aria-label="Filter ticket status">
+              {[
+                { id: "", label: "All" },
+                { id: "open", label: "Open" },
+                { id: "in_progress", label: "In Progress" },
+                { id: "resolved", label: "Resolved" },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  className={`ac-seg-btn ${status === opt.id ? "active" : ""}`}
+                  onClick={() => setStatus(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {selectedIds.length > 0 ? (
+          <div className="notice notice-info">
+            <span>{selectedIds.length} ticket(s) selected</span>
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={() => handleBulkStatus("in_progress")}
+              >
+                Mark In Progress
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busy}
+                onClick={() => handleBulkStatus("resolved")}
+              >
+                <CheckCircle size={13} />
+                <span>Mark Resolved</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <DataTable
           caption="User feedback and support tickets"
           loading={loading}
-          rows={tickets}
-          emptyMessage="No feedback or support queries submitted yet."
+          selectable
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          rows={filteredTickets}
+          emptyMessage="No feedback or support queries match this filter."
           columns={[
             {
               key: "subject",
               header: "Subject & Message",
+              sortValue: (r) => r.subject,
               render: (r) => (
                 <div>
                   <div style={{ fontWeight: 600 }}>{r.subject}</div>
@@ -123,7 +223,7 @@ export function FeedbackPage() {
                     style={{
                       fontSize: 12,
                       color: "var(--text-muted)",
-                      maxWidth: 340,
+                      maxWidth: 320,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
@@ -137,11 +237,22 @@ export function FeedbackPage() {
             {
               key: "category",
               header: "Category",
+              sortValue: (r) => r.category,
               render: (r) => <StatusBadge status={r.category} />,
+            },
+            {
+              key: "priority",
+              header: "Priority",
+              sortValue: (r) => derivePriority(r.category).label,
+              render: (r) => {
+                const p = derivePriority(r.category);
+                return <StatusBadge status={p.status} label={p.label} />;
+              },
             },
             {
               key: "contact",
               header: "Reporter",
+              sortValue: (r) => r.user_email || r.contact_email || r.device_id || "",
               render: (r) => (
                 <span style={{ fontSize: 12 }}>
                   {r.user_email || r.contact_email || r.device_id || "Anonymous"}
@@ -151,16 +262,19 @@ export function FeedbackPage() {
             {
               key: "status",
               header: "Status",
+              sortValue: (r) => r.status,
               render: (r) => <StatusBadge status={r.status} />,
             },
             {
               key: "created_at",
               header: "Submitted",
+              sortValue: (r) => r.created_at,
               render: (r) => formatDateTime(r.created_at),
             },
             {
               key: "actions",
               header: "Manage",
+              sortable: false,
               render: (r) => (
                 <button
                   type="button"
@@ -168,7 +282,7 @@ export function FeedbackPage() {
                   onClick={() => openTicket(r)}
                 >
                   <MessageSquare size={13} />
-                  <span>Respond</span>
+                  <span>Inspect</span>
                 </button>
               ),
             },
@@ -176,34 +290,37 @@ export function FeedbackPage() {
         />
       </section>
 
-      <ModalDialog
+      <SideDrawer
         open={Boolean(activeTicket)}
         onClose={() => setActiveTicket(null)}
-        title="Manage Feedback / Support Ticket"
+        title={activeTicket?.subject || "Ticket Details"}
+        subtitle={
+          activeTicket
+            ? `From ${
+                activeTicket.user_email ||
+                activeTicket.contact_email ||
+                activeTicket.device_id ||
+                "Anonymous"
+              } · App ${activeTicket.app_version || "n/a"}`
+            : ""
+        }
       >
         {activeTicket ? (
           <form onSubmit={handleSaveTicket} className="stack">
             <div className="card card-warm">
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                {activeTicket.subject}
+              <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                <StatusBadge status={activeTicket.category} />
+                <StatusBadge status={activeTicket.status} />
               </div>
-              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>
+              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
                 {activeTicket.message}
               </p>
-              <div
-                style={{
-                  marginTop: 8,
-                  fontSize: 11.5,
-                  color: "var(--text-muted)",
-                }}
-              >
-                From:{" "}
-                {activeTicket.user_email ||
-                  activeTicket.contact_email ||
-                  activeTicket.device_id ||
-                  "Anonymous"}{" "}
-                · App {activeTicket.app_version || "n/a"}
-              </div>
+              {activeTicket.responded_by_name ? (
+                <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--text-muted)" }}>
+                  Last responded by {activeTicket.responded_by_name} (
+                  {formatDateTime(activeTicket.responded_at)})
+                </div>
+              ) : null}
             </div>
 
             <div className="field">
@@ -225,7 +342,7 @@ export function FeedbackPage() {
               <textarea
                 id="t-resp"
                 className="textarea"
-                rows={3}
+                rows={4}
                 value={adminResponse}
                 onChange={(e) => setAdminResponse(e.target.value)}
                 placeholder="Write a clear response for this support query..."
@@ -237,10 +354,10 @@ export function FeedbackPage() {
               <textarea
                 id="t-notes"
                 className="textarea"
-                rows={2}
+                rows={3}
                 value={internalNotes}
                 onChange={(e) => setInternalNotes(e.target.value)}
-                placeholder="Visible only to ShabadSetu administrators..."
+                placeholder="Internal notes visible only to ShabadSetu administrators..."
               />
             </div>
 
@@ -253,12 +370,12 @@ export function FeedbackPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? "Updating..." : "Save Update"}
+                {busy ? "Saving..." : "Save Ticket"}
               </button>
             </div>
           </form>
         ) : null}
-      </ModalDialog>
+      </SideDrawer>
     </div>
   );
 }

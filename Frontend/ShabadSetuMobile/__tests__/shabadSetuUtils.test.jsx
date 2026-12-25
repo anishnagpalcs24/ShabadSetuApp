@@ -1,7 +1,13 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { Linking, Pressable, View } from 'react-native';
+import { Animated, Linking, Pressable, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  AudioPro,
+  AudioProEventType,
+  AudioProState,
+  useAudioPro,
+} from 'react-native-audio-pro';
 import { formatAudioTime } from '../src/utils/audioFormatters';
 import { AUDIO_CATALOG_FALLBACK } from '../src/config/audioCatalogFallback';
 import {
@@ -28,16 +34,16 @@ import {
 } from '../src/context/UserPreferencesContext';
 import AudioPlayerContext, {
   AudioPlayerProvider,
+  LIVE_KIRTAN_LOUDNESS_GAIN_MB,
+  LIVE_KIRTAN_STREAMS,
+  LIVE_KIRTAN_TRACK_ID,
 } from '../src/context/AudioPlayerContext';
 import { AudioLibraryScreen } from '../src/screens/AudioLibraryScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ReaderSettingsSheet } from '../src/components/ReaderSettingsSheet';
 import { ReaderProvider } from '../src/context/ReaderContext';
 import { HukamnamaScreen } from '../src/screens/HukamnamaScreen';
-import {
-  LiveKirtanCard,
-  OFFICIAL_SGPC_LIVE_URL,
-} from '../src/components/LiveKirtanCard';
+import { LiveKirtanCard } from '../src/components/LiveKirtanCard';
 import {
   HUKAMNAMA_ENDPOINTS,
   fetchTodayHukamnama,
@@ -403,6 +409,87 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
     });
   });
 
+  test('Simran counter triggers celebration burst on every tap after goal completion', async () => {
+    const today = new Date();
+    const dateKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    await AsyncStorage.setItem(
+      'shabadsetu_simran_counter',
+      JSON.stringify({ date: dateKey, count: 11, goal: 11 }),
+    );
+    const timingSpy = jest.spyOn(Animated, 'timing');
+    let tree;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(
+        <UserPreferencesProvider>
+          <SimranCounterScreen />
+        </UserPreferencesProvider>,
+      );
+    });
+    timingSpy.mockClear();
+
+    const countButton = tree.root.findByProps({
+      accessibilityLabel: 'Count one Waheguru repetition',
+    });
+    await ReactTestRenderer.act(async () => {
+      await countButton.props.onPress();
+    });
+    await ReactTestRenderer.act(async () => {
+      await countButton.props.onPress();
+    });
+
+    const burstCalls = timingSpy.mock.calls.filter(
+      ([, config]) => config?.toValue === 1 && config?.duration === 950,
+    );
+    expect(burstCalls).toHaveLength(2);
+    const saved = JSON.parse(
+      await AsyncStorage.getItem('shabadsetu_simran_counter'),
+    );
+    expect(saved.count).toBe(13);
+
+    timingSpy.mockRestore();
+    await ReactTestRenderer.act(async () => {
+      tree.unmount();
+    });
+  });
+
+  test('Simran counter lets the user enter and persist a custom 4th goal', async () => {
+    await AsyncStorage.clear();
+    let tree;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(
+        <UserPreferencesProvider>
+          <SimranCounterScreen />
+        </UserPreferencesProvider>,
+      );
+    });
+
+    const customInput = tree.root.findByProps({
+      accessibilityLabel: 'Custom daily Simran goal',
+    });
+    await ReactTestRenderer.act(async () => {
+      customInput.props.onFocus();
+      customInput.props.onChangeText('50');
+    });
+    await ReactTestRenderer.act(async () => {
+      await customInput.props.onBlur();
+    });
+
+    const saved = JSON.parse(
+      await AsyncStorage.getItem('shabadsetu_simran_counter'),
+    );
+    expect(saved.goal).toBe(50);
+
+    const text = tree.root
+      .findAllByType('Text')
+      .map(node => node.children.join(''))
+      .join('\n');
+    expect(text).toContain('0 / 50');
+
+    await ReactTestRenderer.act(async () => {
+      tree.unmount();
+    });
+  });
+
   test('Bani reading positions are stored per Bani for later resume', async () => {
     await AsyncStorage.clear();
     await saveBaniReadingPosition(3, 'verse-42', 2);
@@ -547,48 +634,162 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
     global.fetch = prevFetch;
   });
 
-  test('Live Kirtan card opens only the official SGPC broadcast and reports launch errors', async () => {
-    const openUrl = jest
-      .spyOn(Linking, 'openURL')
-      .mockRejectedValue(new Error('No browser available'));
+  test('Live Kirtan card plays full-quality audio in-app and falls back on stream error', async () => {
+    const openUrl = jest.spyOn(Linking, 'openURL');
+    let eventListener = null;
+    AudioPro.addEventListener.mockImplementation(cb => {
+      eventListener = cb;
+      return { remove: jest.fn() };
+    });
+
+    const cardColors = {
+      surface: '#0B2343',
+      surface_2: '#102B50',
+      border: '#1D3B60',
+      text: '#F8FAFC',
+      heading: '#F8FAFC',
+      textSecondary: '#B9C9DD',
+      muted: '#8299B7',
+      accent: '#568DE8',
+      accentGold: '#D6B364',
+      primary: '#568DE8',
+      onPrimary: '#FFFFFF',
+      error: '#F07171',
+    };
+
+    useAudioPro.mockReturnValue({
+      state: AudioProState.IDLE,
+      position: 0,
+      duration: 0,
+      playingTrack: null,
+      playbackSpeed: 1,
+      volume: 1,
+      error: null,
+    });
+    AudioPro.getState.mockReturnValue(AudioProState.IDLE);
+
     let tree;
     await ReactTestRenderer.act(async () => {
       tree = ReactTestRenderer.create(
         <UserPreferencesProvider>
-          <LiveKirtanCard
-            colors={{
-              surface: '#FFFFFF',
-              border: '#E7E0D2',
-              text: '#343A32',
-              textSecondary: '#586358',
-              muted: '#829486',
-              accent: '#C49A55',
-              primary: '#24483D',
-              primaryHover: '#1B382F',
-              onPrimary: '#FFFFFF',
-              error: '#9B3933',
-            }}
-          />
+          <AudioPlayerProvider>
+            <LiveKirtanCard colors={cardColors} />
+          </AudioPlayerProvider>
         </UserPreferencesProvider>,
       );
     });
 
-    const button = tree.root.findByProps({
-      accessibilityLabel: 'Open official SGPC live Kirtan',
+    const getRenderedText = () =>
+      tree.root
+        .findAllByType('Text')
+        .map(node => node.children.join(''))
+        .join('\n');
+
+    expect(getRenderedText()).toContain(
+      'Official SGPC broadcast · Courtesy: SGPC, Sri Amritsar',
+    );
+    expect(getRenderedText()).not.toContain('Opens on sgpc.net');
+
+    const playButton = tree.root.findByProps({
+      accessibilityLabel: 'Play Sri Harmandir Sahib live Kirtan',
     });
+
+    AudioPro.play.mockClear();
     await ReactTestRenderer.act(async () => {
-      await button.props.onPress();
+      playButton.props.onPress();
     });
-    expect(openUrl).toHaveBeenCalledWith(OFFICIAL_SGPC_LIVE_URL);
-    const renderedText = tree.root
-      .findAllByType('Text')
-      .map(node => node.children.join(''))
-      .join('\n');
-    expect(renderedText).toContain(
-      "Unable to open SGPC's live broadcast. Please try again.",
+
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(AudioPro.play).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: LIVE_KIRTAN_TRACK_ID,
+        url: LIVE_KIRTAN_STREAMS[0],
+      }),
+      expect.objectContaining({
+        autoPlay: true,
+        volume: 1,
+        loudnessGainMb: LIVE_KIRTAN_LOUDNESS_GAIN_MB,
+      }),
+    );
+    expect(AudioPro.setVolume).toHaveBeenCalledWith(1);
+    expect(AudioPro.setVolume.mock.invocationCallOrder[0]).toBeLessThan(
+      AudioPro.play.mock.invocationCallOrder[0],
     );
 
+    // Buffering state
+    useAudioPro.mockReturnValue({
+      state: AudioProState.LOADING,
+      position: 0,
+      duration: 0,
+      playingTrack: { id: LIVE_KIRTAN_TRACK_ID, url: LIVE_KIRTAN_STREAMS[0] },
+      playbackSpeed: 1,
+      volume: 1,
+      error: null,
+    });
+    AudioPro.getState.mockReturnValue(AudioProState.LOADING);
+    await ReactTestRenderer.act(async () => {
+      tree.update(
+        <UserPreferencesProvider>
+          <AudioPlayerProvider>
+            <LiveKirtanCard colors={cardColors} />
+          </AudioPlayerProvider>
+        </UserPreferencesProvider>,
+      );
+    });
+    expect(getRenderedText()).toContain('Connecting to Sri Amritsar...');
+
+    // Automatic fallback on PLAYBACK_ERROR
+    AudioPro.play.mockClear();
+    await ReactTestRenderer.act(async () => {
+      eventListener?.({
+        type: AudioProEventType.PLAYBACK_ERROR,
+        track: { id: LIVE_KIRTAN_TRACK_ID },
+        payload: { error: 'Stream error' },
+      });
+    });
+    expect(AudioPro.play).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: LIVE_KIRTAN_TRACK_ID,
+        url: LIVE_KIRTAN_STREAMS[1],
+      }),
+      expect.objectContaining({ autoPlay: true, volume: 1 }),
+    );
+
+    // Playing state renders cleanly without quality toggle pill
+    useAudioPro.mockReturnValue({
+      state: AudioProState.PLAYING,
+      position: 0,
+      duration: 0,
+      playingTrack: { id: LIVE_KIRTAN_TRACK_ID, url: LIVE_KIRTAN_STREAMS[1] },
+      playbackSpeed: 1,
+      volume: 1,
+      error: null,
+    });
+    AudioPro.getState.mockReturnValue(AudioProState.PLAYING);
+    await ReactTestRenderer.act(async () => {
+      tree.update(
+        <UserPreferencesProvider>
+          <AudioPlayerProvider>
+            <LiveKirtanCard colors={cardColors} />
+          </AudioPlayerProvider>
+        </UserPreferencesProvider>,
+      );
+    });
+    expect(getRenderedText()).toContain('Playing Live · Sri Harmandir Sahib');
+    expect(getRenderedText()).not.toContain('HD Stream');
+    expect(getRenderedText()).not.toContain('Data Saver');
+
     openUrl.mockRestore();
+    useAudioPro.mockReturnValue({
+      state: AudioProState.IDLE,
+      position: 0,
+      duration: 0,
+      playingTrack: null,
+      playbackSpeed: 1,
+      volume: 1,
+      error: null,
+    });
+    AudioPro.getState.mockReturnValue(AudioProState.IDLE);
     await ReactTestRenderer.act(async () => {
       tree.unmount();
     });

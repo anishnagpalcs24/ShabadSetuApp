@@ -4,6 +4,17 @@ import logger from "../utils/logger.js";
 
 const CHUNK_SIZE = 500;
 
+const sanitizeHttpsImageUrl = (rawUrl) => {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
 export const fcmService = {
   isConfigured() {
     return isFirebaseConfigured();
@@ -31,6 +42,7 @@ export const fcmService = {
         successCount: 0,
         failureCount: 0,
         invalidTokens: [],
+        failureReasons: [],
       };
     }
 
@@ -42,12 +54,17 @@ export const fcmService = {
         successCount: 0,
         failureCount: 0,
         invalidTokens: [],
+        failureReasons: [],
       };
     }
 
     let successCount = 0;
     let failureCount = 0;
     const invalidTokens = [];
+    const failureReasons = [];
+    const seenErrors = new Set();
+
+    const safeImageUrl = sanitizeHttpsImageUrl(imageUrl);
 
     const stringData = {};
     for (const [k, v] of Object.entries(data || {})) {
@@ -64,14 +81,14 @@ export const fcmService = {
           notification: {
             title: String(title || "ShabadSetu"),
             body: String(body || ""),
-            ...(imageUrl ? { imageUrl } : {}),
+            ...(safeImageUrl ? { imageUrl: safeImageUrl } : {}),
           },
           android: {
             priority: "high",
             notification: {
               channelId: "shabadsetu-general",
               sound: "default",
-              ...(imageUrl ? { imageUrl } : {}),
+              ...(safeImageUrl ? { imageUrl: safeImageUrl } : {}),
             },
           },
           data: stringData,
@@ -82,7 +99,15 @@ export const fcmService = {
         failureCount += response.failureCount || 0;
 
         response.responses?.forEach((resItem, idx) => {
-          const code = resItem?.error?.code || "";
+          if (resItem?.success) return;
+          const code = resItem?.error?.code || "messaging/unknown";
+          const msg = resItem?.error?.message || "Unknown FCM error";
+
+          if (!seenErrors.has(code) && failureReasons.length < 5) {
+            seenErrors.add(code);
+            failureReasons.push({ code, message: msg });
+          }
+
           if (
             code === "messaging/registration-token-not-registered" ||
             code === "messaging/invalid-registration-token"
@@ -93,7 +118,22 @@ export const fcmService = {
       } catch (err) {
         logger.error("FCM batch send failed:", err.message);
         failureCount += batch.length;
+        if (!seenErrors.has("batch_error") && failureReasons.length < 5) {
+          seenErrors.add("batch_error");
+          failureReasons.push({
+            code: err?.code || "messaging/batch-error",
+            message: err.message,
+          });
+        }
       }
+    }
+
+    if (failureReasons.length > 0) {
+      logger.warn(
+        `FCM multicast had ${failureCount} failure(s): ${failureReasons
+          .map((r) => `${r.code}: ${r.message}`)
+          .join(" | ")}`
+      );
     }
 
     if (invalidTokens.length > 0) {
@@ -113,6 +153,7 @@ export const fcmService = {
       successCount,
       failureCount,
       invalidTokens,
+      failureReasons,
     };
   },
 };

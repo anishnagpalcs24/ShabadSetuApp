@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import notificationsService from "../services/notificationsService.js";
-import apiRequest from "../../../shared/services/apiClient.js";
 
 export function useNotifications() {
   const [items, setItems] = useState([]);
@@ -14,14 +13,11 @@ export function useNotifications() {
     setLoading(true);
     setError("");
     try {
-      const [notifRes, settingsRes] = await Promise.all([
-        notificationsService.list(),
-        apiRequest("/admin/settings"),
-      ]);
+      const notifRes = await notificationsService.list();
       setItems(notifRes?.items || []);
-      setHukamnamaConfig(settingsRes?.settings?.hukamnama_scheduler || null);
-      setHukamnamaLogs(settingsRes?.hukamnamaLogs || []);
-      setFirebaseConfigured(Boolean(settingsRes?.serviceHealth?.firebaseConfigured));
+      setHukamnamaConfig(notifRes?.hukamnamaConfig || null);
+      setHukamnamaLogs(notifRes?.hukamnamaLogs || []);
+      setFirebaseConfigured(Boolean(notifRes?.firebaseConfigured));
     } catch (err) {
       setError(err.message || "Unable to fetch notification center data.");
     } finally {

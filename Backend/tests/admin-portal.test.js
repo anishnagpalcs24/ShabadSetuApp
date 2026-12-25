@@ -8,7 +8,13 @@ import notificationService from "../src/services/notification.service.js";
 import adminAuthService from "../src/services/adminAuth.service.js";
 import hukamnamaScheduler from "../src/services/hukamnamaScheduler.service.js";
 import analyticsService from "../src/services/analytics.service.js";
-import { requireRole } from "../src/middleware/adminAuth.js";
+import { requireAdmin, requireModule, requireRole } from "../src/middleware/adminAuth.js";
+import adminPortalService from "../src/services/adminPortal.service.js";
+import liveStreamService, { parseYouTubeUrl } from "../src/services/liveStream.service.js";
+import { normalizeAllowedModules } from "../src/constants/adminModules.js";
+import fcmService from "../src/services/fcm.service.js";
+import { getAdminCookieOptions } from "../src/services/adminAuth.service.js";
+import * as firebaseConfig from "../src/config/firebase.js";
 
 function withTestServer(fn) {
   return new Promise((resolve, reject) => {
@@ -398,5 +404,447 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
         "https://shabadsetu.vercel.app"
       );
     });
+  });
+
+  test("12. requireModule and normalizeAllowedModules enforce per-module RBAC and protect access_control", () => {
+    const liveOnlyModules = normalizeAllowedModules(
+      ["live_streams", "access_control", "invalid_mod"],
+      "admin"
+    );
+    assert.deepEqual(liveOnlyModules, ["live_streams"]);
+
+    const liveGuard = requireModule("live_streams");
+    const paymentsGuard = requireModule("payments");
+    const accessControlGuard = requireModule("access_control");
+
+    let liveErr = "UNSET";
+    liveGuard(
+      { admin: { id: "a1", role: "admin", allowedModules: liveOnlyModules } },
+      {},
+      (err) => {
+        liveErr = err || null;
+      }
+    );
+    assert.equal(liveErr, null);
+
+    let payErr = null;
+    paymentsGuard(
+      { admin: { id: "a1", role: "admin", allowedModules: liveOnlyModules } },
+      {},
+      (err) => {
+        payErr = err || null;
+      }
+    );
+    assert.ok(payErr);
+    assert.equal(payErr.statusCode, 403);
+
+    let acErr = null;
+    accessControlGuard(
+      { admin: { id: "a1", role: "admin", allowedModules: ["access_control"] } },
+      {},
+      (err) => {
+        acErr = err || null;
+      }
+    );
+    assert.ok(acErr);
+    assert.equal(acErr.statusCode, 403);
+
+    let superErr = "UNSET";
+    accessControlGuard(
+      { admin: { id: "sa1", role: "super_admin", allowedModules: [] } },
+      {},
+      (err) => {
+        superErr = err || null;
+      }
+    );
+    assert.equal(superErr, null);
+  });
+
+  test("13. createAdminAccount validates username, password match, complexity, and module selection", async () => {
+    await assert.rejects(
+      () =>
+        adminPortalService.createAdminAccount({
+          username: "ab",
+          email: "kirtan@shabadsetu.org",
+          password: "Password123",
+          confirmPassword: "Password123",
+          role: "admin",
+          allowedModules: ["live_streams"],
+          actor: { id: "sa1", email: "super@shabadsetu.org", role: "super_admin" },
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    await assert.rejects(
+      () =>
+        adminPortalService.createAdminAccount({
+          username: "kirtan_admin",
+          email: "kirtan@shabadsetu.org",
+          password: "Password123",
+          confirmPassword: "DifferentPassword123",
+          role: "admin",
+          allowedModules: ["live_streams"],
+          actor: { id: "sa1", email: "super@shabadsetu.org", role: "super_admin" },
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    await assert.rejects(
+      () =>
+        adminPortalService.createAdminAccount({
+          username: "kirtan_admin",
+          email: "kirtan@shabadsetu.org",
+          password: "Password123",
+          confirmPassword: "Password123",
+          role: "admin",
+          allowedModules: ["access_control"],
+          actor: { id: "sa1", email: "super@shabadsetu.org", role: "super_admin" },
+        }),
+      (err) => err?.statusCode === 400
+    );
+  });
+
+  test("14. parseYouTubeUrl and validateUploadedThumbnail enforce strict media security", () => {
+    const valid = parseYouTubeUrl("https://youtu.be/dQw4w9WgXcQ");
+    assert.equal(valid.youtubeVideoId, "dQw4w9WgXcQ");
+    assert.equal(valid.youtubeUrl, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+
+    assert.throws(
+      () => parseYouTubeUrl("javascript:alert(1)"),
+      (err) => err?.statusCode === 400
+    );
+    assert.throws(
+      () => parseYouTubeUrl("https://evil.example.com/watch?v=dQw4w9WgXcQ"),
+      (err) => err?.statusCode === 400
+    );
+
+    // Valid 1x1 PNG header
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]).toString("base64");
+    const uploaded = liveStreamService.validateUploadedThumbnail({
+      fileName: "../evil<script>.png",
+      mimeType: "image/png",
+      dataBase64: validPng,
+    });
+    assert.ok(uploaded.thumbnailUrl.startsWith("data:image/png;base64,"));
+    assert.equal(uploaded.fileName.includes("<"), false);
+
+    // SVG masquerading as PNG must fail magic-byte inspection
+    const fakePng = Buffer.from("<svg onload=alert(1)>").toString("base64");
+    assert.throws(
+      () =>
+        liveStreamService.validateUploadedThumbnail({
+          fileName: "fake.png",
+          mimeType: "image/png",
+          dataBase64: fakePng,
+        }),
+      (err) => err?.statusCode === 400
+    );
+  });
+
+  test("15. Cookie authentication enforces X-CSRF-Token on mutating admin requests", async () => {
+    let errMissingCsrf = null;
+    await requireAdmin(
+      {
+        method: "POST",
+        headers: {},
+        cookies: {
+          shabadsetu_admin_session: "dummy-jwt-cookie",
+          shabadsetu_csrf: "csrf-secret-value",
+        },
+        get: () => "",
+      },
+      {},
+      (err) => {
+        errMissingCsrf = err || null;
+      }
+    );
+    assert.ok(errMissingCsrf);
+    assert.equal(errMissingCsrf.statusCode, 403);
+  });
+
+  test("16. notificationService test dispatch prioritizes explicit testFcmToken and rejects missing test target", async () => {
+    const origQuery = db.query.bind(db);
+    const origSend = fcmService.sendMulticast;
+    const sentCalls = [];
+
+    fcmService.sendMulticast = async (payload) => {
+      sentCalls.push(payload);
+      return {
+        configured: true,
+        attempted: payload.tokens.length,
+        successCount: payload.tokens.length,
+        failureCount: 0,
+        invalidTokens: [],
+        failureReasons: [],
+      };
+    };
+
+    db.query = async (sql, params) => {
+      const sqlStr = String(sql);
+      if (sqlStr.includes("FROM mobile_devices")) {
+        return { rows: [{ device_id: "random-user-device", fcm_token: "wrong-user-token" }] };
+      }
+      if (sqlStr.includes("INSERT INTO notifications")) {
+        return {
+          rows: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              title: params[0],
+              body: params[1],
+              image_url: params[2],
+              type: params[3],
+              target_audience: params[4],
+              target_device_id: params[6],
+              action_route: params[7],
+              action_params: JSON.parse(params[8]),
+            },
+          ],
+        };
+      }
+      if (sqlStr.includes("UPDATE notifications")) {
+        return { rows: [{ id: params[0], status: params[1], fcm_success_count: params[3] }] };
+      }
+      return { rows: [] };
+    };
+
+    try {
+      await notificationService.createAndDispatch({
+        title: "Test Push",
+        body: "Verify FCM token targeting",
+        isTest: true,
+        testFcmToken: "admin-explicit-fcm-token",
+      });
+
+      assert.equal(sentCalls.length, 1);
+      assert.deepEqual(sentCalls[0].tokens, ["admin-explicit-fcm-token"]);
+    } finally {
+      db.query = origQuery;
+      fcmService.sendMulticast = origSend;
+    }
+
+    db.query = async () => ({ rows: [] });
+    try {
+      await assert.rejects(
+        () =>
+          notificationService.createAndDispatch({
+            title: "Test Push",
+            body: "No token",
+            isTest: true,
+          }),
+        (err) => err?.statusCode === 400
+      );
+    } finally {
+      db.query = origQuery;
+    }
+  });
+
+  test("17. getReportsOverview strips auditLogs and admins for non-super_admin", async () => {
+    const origDash = adminPortalService.getDashboardOverview;
+    const origDist = adminPortalService.getDistributionsSummary;
+    const origQuery = db.query.bind(db);
+
+    adminPortalService.getDashboardOverview = async ({ requesterRole }) => ({
+      kpis: { totalSevaPaise: 1000 },
+      recentAuditActivity: requesterRole === "super_admin" ? [{ id: 1 }] : [],
+    });
+    adminPortalService.getDistributionsSummary = async () => ({
+      summary: { verifiedDistributedPaise: 0 },
+      distributions: [],
+    });
+    db.query = async (sql) => {
+      const s = String(sql);
+      if (s.includes("FROM admin_audit_logs")) {
+        return { rows: [{ id: 1, action: "admin.login" }] };
+      }
+      if (s.includes("FROM admin_users")) {
+        return { rows: [{ id: "sa1", email: "super@shabadsetu.org", role: "super_admin" }] };
+      }
+      return { rows: [] };
+    };
+
+    try {
+      const adminReport = await adminPortalService.getReportsOverview({
+        requesterRole: "admin",
+      });
+      assert.deepEqual(adminReport.settings.auditLogs, []);
+      assert.deepEqual(adminReport.settings.admins, []);
+
+      const superReport = await adminPortalService.getReportsOverview({
+        requesterRole: "super_admin",
+      });
+      assert.equal(superReport.settings.auditLogs.length, 1);
+      assert.equal(superReport.settings.admins.length, 1);
+    } finally {
+      adminPortalService.getDashboardOverview = origDash;
+      adminPortalService.getDistributionsSummary = origDist;
+      db.query = origQuery;
+    }
+  });
+
+  test("18. getAdminCookieOptions adapts Secure/SameSite to HTTP local vs HTTPS Vercel", () => {
+    const origVercel = process.env.VERCEL;
+    delete process.env.VERCEL;
+
+    try {
+      const httpOpts = getAdminCookieOptions({
+        httpOnly: true,
+        req: { secure: false, get: () => "" },
+      });
+      assert.equal(httpOpts.httpOnly, true);
+      assert.equal(httpOpts.secure, false);
+      assert.equal(httpOpts.sameSite, "lax");
+
+      const httpsOpts = getAdminCookieOptions({
+        httpOnly: true,
+        req: { secure: false, get: (h) => (h === "x-forwarded-proto" ? "https" : "") },
+      });
+      assert.equal(httpsOpts.httpOnly, true);
+      assert.equal(httpsOpts.secure, true);
+      assert.equal(httpsOpts.sameSite, "none");
+      assert.equal(typeof firebaseConfig.isFirebaseConfigured, "function");
+    } finally {
+      if (origVercel !== undefined) process.env.VERCEL = origVercel;
+    }
+  });
+
+  test("19. deleteAdminAccount blocks self-deletion", async () => {
+    await assert.rejects(
+      () =>
+        adminPortalService.deleteAdminAccount("sa1", {
+          actor: { id: "sa1", email: "super@shabadsetu.org", role: "super_admin" },
+        }),
+      (err) => err?.statusCode === 400
+    );
+  });
+
+  test("20. Protected enterprise routes (live-users, devices, feedback bulk, audit export) require admin auth", async () => {
+    await withTestServer(async (baseUrl) => {
+      for (const [method, path] of [
+        ["GET", "/api/v1/admin/live-users"],
+        ["GET", "/api/v1/admin/devices"],
+        ["POST", "/api/v1/admin/feedback/bulk"],
+        ["GET", "/api/v1/admin/audit-logs/export"],
+      ]) {
+        const res = await fetch(`${baseUrl}${path}`, { method });
+        assert.equal(res.status, 401);
+      }
+    });
+  });
+
+  test("21. analyticsService.getLiveUsersNow returns numeric real count from DB query", async () => {
+    const origQuery = db.query.bind(db);
+    db.query = async (sql, params) => {
+      assert.ok(String(sql).includes("user_activity_events"));
+      assert.deepEqual(params, [15]);
+      return { rows: [{ live_users: 42 }] };
+    };
+    try {
+      const count = await analyticsService.getLiveUsersNow({ windowMinutes: 15 });
+      assert.equal(count, 42);
+    } finally {
+      db.query = origQuery;
+    }
+  });
+
+  test("22. liveStreamService auto-notifies users with full details when going live and expires on end", async () => {
+    const origQuery = db.query.bind(db);
+    const origCreateAndDispatch = notificationService.createAndDispatch;
+    const dispatchedPayloads = [];
+    const queries = [];
+
+    const streamRowLive = {
+      id: "stream-uuid-live-1",
+      title: "Asa Di Vaar Live Samagam",
+      description: "Live Kirtan from Sri Harmandir Sahib Hall",
+      youtube_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      youtube_video_id: "dQw4w9WgXcQ",
+      stream_url: null,
+      thumbnail_url: "https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      status: "live",
+      scheduled_start_at: null,
+      started_at: "2026-12-25T01:00:00.000Z",
+      is_featured: true,
+    };
+
+    const streamRowScheduled = {
+      ...streamRowLive,
+      id: "stream-uuid-sched-2",
+      status: "scheduled",
+      started_at: null,
+    };
+
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      queries.push({ sql: s, params });
+      if (s.includes("INSERT INTO live_streams")) {
+        return { rows: [streamRowLive] };
+      }
+      if (s.includes("SELECT * FROM live_streams WHERE id = $1")) {
+        return { rows: [streamRowScheduled] };
+      }
+      if (s.includes("UPDATE live_streams") && s.includes("status = 'ended'")) {
+        return { rows: [{ ...streamRowLive, status: "ended" }] };
+      }
+      if (s.includes("UPDATE live_streams")) {
+        return { rows: [{ ...streamRowScheduled, status: "live", started_at: "2026-12-25T01:15:00.000Z" }] };
+      }
+      return { rows: [] };
+    };
+
+    notificationService.createAndDispatch = async (payload) => {
+      dispatchedPayloads.push(payload);
+      return {
+        duplicate: false,
+        notification: { id: "notif-live-1", total_targeted: 5 },
+        fcm: { configured: true, successCount: 4, failureCount: 1 },
+        inAppDelivered: 5,
+      };
+    };
+
+    try {
+      const createRes = await liveStreamService.createStream(
+        {
+          title: streamRowLive.title,
+          description: streamRowLive.description,
+          youtubeUrl: streamRowLive.youtube_url,
+          status: "live",
+        },
+        { admin: { id: "admin-1", email: "super@shabadsetu.org", role: "super_admin" } }
+      );
+      assert.equal(createRes.stream.id, streamRowLive.id);
+      assert.equal(createRes.notificationDispatch.dispatched, true);
+      assert.equal(createRes.notificationDispatch.totalTargeted, 5);
+      assert.equal(dispatchedPayloads.length, 1);
+      assert.equal(dispatchedPayloads[0].type, "live_stream");
+      assert.ok(dispatchedPayloads[0].title.includes("Asa Di Vaar Live Samagam"));
+      assert.ok(dispatchedPayloads[0].body.includes(streamRowLive.youtube_url));
+      assert.ok(dispatchedPayloads[0].body.includes("Live Kirtan"));
+      assert.equal(dispatchedPayloads[0].actionParams.streamId, streamRowLive.id);
+      assert.equal(dispatchedPayloads[0].actionParams.youtubeVideoId, "dQw4w9WgXcQ");
+
+      // Transition scheduled -> live also auto-notifies
+      const updateRes = await liveStreamService.updateStream(
+        streamRowScheduled.id,
+        { status: "live" },
+        { admin: { id: "admin-1", email: "super@shabadsetu.org", role: "super_admin" } }
+      );
+      assert.equal(updateRes.notificationDispatch.dispatched, true);
+      assert.equal(dispatchedPayloads.length, 2);
+
+      // Ending a stream expires active live_stream notifications
+      await liveStreamService.endStream(streamRowLive.id, {
+        admin: { id: "admin-1", email: "super@shabadsetu.org", role: "super_admin" },
+      });
+      const expireQuery = queries.find((q) =>
+        q.sql.includes("UPDATE notifications") && q.sql.includes("expires_at = CURRENT_TIMESTAMP")
+      );
+      assert.ok(expireQuery);
+      assert.deepEqual(expireQuery.params, [streamRowLive.id]);
+    } finally {
+      db.query = origQuery;
+      notificationService.createAndDispatch = origCreateAndDispatch;
+    }
   });
 });

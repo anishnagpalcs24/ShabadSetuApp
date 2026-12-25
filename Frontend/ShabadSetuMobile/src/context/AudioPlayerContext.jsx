@@ -22,9 +22,35 @@ import { useUserPreferences } from './UserPreferencesContext';
 
 const AudioPlayerContext = createContext(null);
 
+export const LIVE_KIRTAN_TRACK_ID = 'sgpc-live-kirtan';
+export const LIVE_KIRTAN_LOUDNESS_GAIN_MB = 2000;
+
+export const LIVE_KIRTAN_STREAMS = [
+  'https://radio.sikhnet.com/proxy/channel09/live',
+  'https://live.sgpc.net:8442/;',
+  'https://live.sgpc.net:8443/;',
+  'http://123.63.122.242:8000/;',
+];
+
 const FALLBACK_ARTWORK =
   Image.resolveAssetSource(require('../assets/images/logo.png'))?.uri ||
   'https://ik.imagekit.io/anish03/shabadsetu-audio/japji-sahib.mp3';
+
+const LIVE_KIRTAN_ARTWORK =
+  Image.resolveAssetSource(require('../assets/images/hero-sanctuary.jpg'))
+    ?.uri || FALLBACK_ARTWORK;
+
+const buildLiveKirtanTrack = (url) => ({
+  id: LIVE_KIRTAN_TRACK_ID,
+  slug: LIVE_KIRTAN_TRACK_ID,
+  isLive: true,
+  audio_url: url,
+  title: 'Sri Harmandir Sahib',
+  english_name: 'Sri Harmandir Sahib',
+  punjabi_name: 'ਸ੍ਰੀ ਹਰਿਮੰਦਰ ਸਾਹਿਬ',
+  author: 'Gurbani Kirtan · Sri Amritsar',
+  artwork: LIVE_KIRTAN_ARTWORK,
+});
 
 const toAudioProTrack = (track) => ({
   id: String(track.slug || track.id),
@@ -32,7 +58,7 @@ const toAudioProTrack = (track) => ({
   title: track.english_name || track.title || 'Gurbani Paath',
   artist: track.author || 'ShabadSetu Audio Paath',
   album: track.punjabi_name || track.gurmukhi_title || 'ShabadSetu',
-  artwork: FALLBACK_ARTWORK,
+  artwork: track.artwork || FALLBACK_ARTWORK,
 });
 
 export const AudioPlayerProvider = ({ children }) => {
@@ -58,11 +84,14 @@ export const AudioPlayerProvider = ({ children }) => {
   const [isRepeating, setIsRepeating] = useState(false);
   const [error, setError] = useState(null);
   const [isMiniPlayerVisible, setIsMiniPlayerVisible] = useState(false);
+  const [liveKirtanError, setLiveKirtanError] = useState(null);
 
   const playlistRef = useRef(playlist);
   const currentTrackRef = useRef(currentTrack);
   const isRepeatingRef = useRef(isRepeating);
   const preferredSpeedRef = useRef(audioPlaybackSpeed || 1);
+  const liveFallbackIdxRef = useRef(0);
+  const liveConnectTimerRef = useRef(null);
 
   useEffect(() => {
     preferredSpeedRef.current = audioPlaybackSpeed || 1;
@@ -79,6 +108,81 @@ export const AudioPlayerProvider = ({ children }) => {
   useEffect(() => {
     isRepeatingRef.current = isRepeating;
   }, [isRepeating]);
+
+  const clearLiveConnectTimer = useCallback(() => {
+    if (liveConnectTimerRef.current) {
+      clearTimeout(liveConnectTimerRef.current);
+      liveConnectTimerRef.current = null;
+    }
+  }, []);
+
+  const tryPlayLiveAtIndex = useCallback(
+    (idx) => {
+      clearLiveConnectTimer();
+      if (idx >= LIVE_KIRTAN_STREAMS.length) {
+        AudioPro.stop();
+        setIsMiniPlayerVisible(false);
+        setLiveKirtanError(
+          'Unable to connect to Sri Harmandir Sahib Live Kirtan. Please check your connection and try again.',
+        );
+        return false;
+      }
+
+      liveFallbackIdxRef.current = idx;
+      const track = buildLiveKirtanTrack(LIVE_KIRTAN_STREAMS[idx]);
+      currentTrackRef.current = track;
+      setCurrentTrack(track);
+      setIsMiniPlayerVisible(true);
+      setIsMuted(false);
+      setError(null);
+      setLiveKirtanError(null);
+
+      AudioPro.setVolume(1);
+      AudioPro.play(toAudioProTrack(track), {
+        autoPlay: true,
+        volume: 1,
+        loudnessGainMb: LIVE_KIRTAN_LOUDNESS_GAIN_MB,
+      });
+      AudioPro.setPlaybackSpeed(1);
+
+      liveConnectTimerRef.current = setTimeout(() => {
+        if (
+          currentTrackRef.current?.isLive &&
+          AudioPro.getState() === AudioProState.LOADING
+        ) {
+          tryPlayLiveAtIndex(idx + 1);
+        }
+      }, 12000);
+
+      return true;
+    },
+    [clearLiveConnectTimer],
+  );
+
+  const startLiveKirtan = useCallback(() => {
+    tryPlayLiveAtIndex(0);
+  }, [tryPlayLiveAtIndex]);
+
+  const stopLiveKirtan = useCallback(() => {
+    clearLiveConnectTimer();
+    setLiveKirtanError(null);
+    if (currentTrackRef.current?.isLive) {
+      AudioPro.stop();
+      setIsMiniPlayerVisible(false);
+    }
+  }, [clearLiveConnectTimer]);
+
+  const toggleLiveKirtan = useCallback(() => {
+    const st = AudioPro.getState();
+    const liveActive =
+      currentTrackRef.current?.isLive &&
+      (st === AudioProState.PLAYING || st === AudioProState.LOADING);
+    if (liveActive) {
+      stopLiveKirtan();
+      return;
+    }
+    startLiveKirtan();
+  }, [startLiveKirtan, stopLiveKirtan]);
 
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -116,6 +220,8 @@ export const AudioPlayerProvider = ({ children }) => {
       return;
     }
 
+    clearLiveConnectTimer();
+    setLiveKirtanError(null);
     setError(null);
 
     if (
@@ -132,11 +238,14 @@ export const AudioPlayerProvider = ({ children }) => {
 
     setCurrentTrack(track);
     setIsMiniPlayerVisible(true);
-    AudioPro.play(toAudioProTrack(track), { autoPlay: true });
+    AudioPro.play(toAudioProTrack(track), {
+      autoPlay: true,
+      loudnessGainMb: 0,
+    });
     if (preferredSpeedRef.current && preferredSpeedRef.current !== 1) {
       AudioPro.setPlaybackSpeed(preferredSpeedRef.current);
     }
-  }, []);
+  }, [clearLiveConnectTimer]);
 
   const playNext = useCallback(() => {
     const list = playlistRef.current;
@@ -165,19 +274,41 @@ export const AudioPlayerProvider = ({ children }) => {
     loadCatalog();
 
     const sub = AudioPro.addEventListener((event) => {
-      if (event.type === AudioProEventType.TRACK_ENDED) {
+      if (event.type === AudioProEventType.STATE_CHANGED) {
+        if (event.payload?.state !== AudioProState.LOADING) {
+          clearLiveConnectTimer();
+        }
+      } else if (event.type === AudioProEventType.TRACK_ENDED) {
+        clearLiveConnectTimer();
+        if (currentTrackRef.current?.isLive) {
+          tryPlayLiveAtIndex(liveFallbackIdxRef.current);
+          return;
+        }
         if (isRepeatingRef.current && currentTrackRef.current) {
           AudioPro.play(toAudioProTrack(currentTrackRef.current), {
             autoPlay: true,
+            loudnessGainMb: 0,
           });
         } else {
           playNext();
         }
       } else if (event.type === AudioProEventType.REMOTE_NEXT) {
-        playNext();
+        if (!currentTrackRef.current?.isLive) {
+          playNext();
+        }
       } else if (event.type === AudioProEventType.REMOTE_PREV) {
-        playPrevious();
+        if (!currentTrackRef.current?.isLive) {
+          playPrevious();
+        }
       } else if (event.type === AudioProEventType.PLAYBACK_ERROR) {
+        clearLiveConnectTimer();
+        if (
+          currentTrackRef.current?.isLive ||
+          event.track?.id === LIVE_KIRTAN_TRACK_ID
+        ) {
+          tryPlayLiveAtIndex(liveFallbackIdxRef.current + 1);
+          return;
+        }
         setError(
           getOnlineErrorMessage(
             new Error(event.payload?.error || 'Network request failed'),
@@ -188,9 +319,10 @@ export const AudioPlayerProvider = ({ children }) => {
     });
 
     return () => {
+      clearLiveConnectTimer();
       sub?.remove?.();
     };
-  }, [loadCatalog, playNext, playPrevious]);
+  }, [clearLiveConnectTimer, loadCatalog, playNext, playPrevious, tryPlayLiveAtIndex]);
 
   const pause = useCallback(() => {
     AudioPro.pause();
@@ -203,6 +335,9 @@ export const AudioPlayerProvider = ({ children }) => {
     ) {
       AudioPro.play(toAudioProTrack(currentTrackRef.current), {
         autoPlay: true,
+        loudnessGainMb: currentTrackRef.current?.isLive
+          ? LIVE_KIRTAN_LOUDNESS_GAIN_MB
+          : 0,
       });
       return;
     }
@@ -210,13 +345,17 @@ export const AudioPlayerProvider = ({ children }) => {
   }, []);
 
   const togglePlayPause = useCallback(() => {
+    if (currentTrackRef.current?.isLive) {
+      toggleLiveKirtan();
+      return;
+    }
     const st = AudioPro.getState();
     if (st === AudioProState.PLAYING || st === AudioProState.LOADING) {
       pause();
     } else if (currentTrackRef.current) {
       resume();
     }
-  }, [pause, resume]);
+  }, [pause, resume, toggleLiveKirtan]);
 
   const seek = useCallback((seconds) => {
     const targetMs = Math.max(0, Math.round((Number(seconds) || 0) * 1000));
@@ -270,17 +409,33 @@ export const AudioPlayerProvider = ({ children }) => {
   }, []);
 
   const closeMiniPlayer = useCallback(() => {
+    clearLiveConnectTimer();
+    setLiveKirtanError(null);
     AudioPro.stop();
     setIsMiniPlayerVisible(false);
-  }, []);
+  }, [clearLiveConnectTimer]);
 
   const resolvedTrack = useMemo(() => {
     if (currentTrack) return currentTrack;
+    if (playingTrack?.id === LIVE_KIRTAN_TRACK_ID) {
+      return buildLiveKirtanTrack(playingTrack.url);
+    }
     if (playingTrack?.id) {
       return playlist.find((t) => t.slug === playingTrack.id) || null;
     }
     return null;
   }, [currentTrack, playingTrack, playlist]);
+
+  const isLiveKirtanTrack =
+    resolvedTrack?.slug === LIVE_KIRTAN_TRACK_ID ||
+    playingTrack?.id === LIVE_KIRTAN_TRACK_ID;
+  const liveKirtanStatus = !isLiveKirtanTrack
+    ? 'idle'
+    : state === AudioProState.LOADING
+      ? 'buffering'
+      : state === AudioProState.PLAYING
+        ? 'playing'
+        : 'idle';
 
   const isPlaying = state === AudioProState.PLAYING;
   const isLoading = state === AudioProState.LOADING;
@@ -307,6 +462,11 @@ export const AudioPlayerProvider = ({ children }) => {
       isRepeating,
       error: error || nativeError?.error || null,
       isMiniPlayerVisible,
+      liveKirtanStatus,
+      liveKirtanError,
+      startLiveKirtan,
+      stopLiveKirtan,
+      toggleLiveKirtan,
       playTrack,
       pause,
       resume,
@@ -338,6 +498,11 @@ export const AudioPlayerProvider = ({ children }) => {
       error,
       nativeError,
       isMiniPlayerVisible,
+      liveKirtanStatus,
+      liveKirtanError,
+      startLiveKirtan,
+      stopLiveKirtan,
+      toggleLiveKirtan,
       playTrack,
       pause,
       resume,
@@ -368,5 +533,7 @@ export const useAudioPlayer = () => {
   }
   return ctx;
 };
+
+export const useAudioPlayerOptional = () => useContext(AudioPlayerContext);
 
 export default AudioPlayerContext;

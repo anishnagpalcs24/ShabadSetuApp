@@ -1,6 +1,4 @@
-import apiRequest, {
-  setStoredAdminToken,
-} from "../../../shared/services/apiClient.js";
+import apiRequest, { setCsrfToken } from "../../../shared/services/apiClient.js";
 
 export const authService = {
   getStatus: () => apiRequest("/admin/auth/status"),
@@ -10,28 +8,34 @@ export const authService = {
       method: "POST",
       body: payload,
     });
-    if (data?.token) {
-      setStoredAdminToken(data.token);
+    if (data?.csrfToken) {
+      setCsrfToken(data.csrfToken);
     }
     return data;
   },
 
-  login: async ({ email, password }) => {
+  login: async ({ identifier, email, password }) => {
     const data = await apiRequest("/admin/auth/login", {
       method: "POST",
-      body: { email, password },
+      body: { identifier: identifier || email, email, password },
     });
-    if (data?.token) {
-      setStoredAdminToken(data.token);
+    if (data?.csrfToken) {
+      setCsrfToken(data.csrfToken);
     }
     return data;
   },
+
+  resetPassword: async (payload) =>
+    apiRequest("/admin/auth/reset-password", {
+      method: "POST",
+      body: payload,
+    }),
 
   logout: async () => {
     try {
       await apiRequest("/admin/auth/logout", { method: "POST" });
     } finally {
-      setStoredAdminToken("");
+      setCsrfToken("");
     }
   },
 

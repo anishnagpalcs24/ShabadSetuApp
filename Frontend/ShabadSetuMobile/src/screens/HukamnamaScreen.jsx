@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUserPreferences } from '../context/UserPreferencesContext';
 import { useReader } from '../context/ReaderContext';
@@ -40,6 +41,7 @@ export const HukamnamaScreen = ({ navigation, route }) => {
 
   const {
     colors,
+    isDark,
     fontSize,
     setFontSize,
     gurbaniFontSize,
@@ -49,7 +51,9 @@ export const HukamnamaScreen = ({ navigation, route }) => {
     punjlish,
     hindiTransliteration,
     englishTranslation,
+    setEnglishTranslation,
     punjabiTeeka,
+    setPunjabiTeeka,
     punjlishFontSize,
     hindiTransliterationFontSize,
   } = useUserPreferences();
@@ -64,6 +68,34 @@ export const HukamnamaScreen = ({ navigation, route }) => {
   const [showPunjabi, setShowPunjabi] = useState(true);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [selectedLibraryVerse, setSelectedLibraryVerse] = useState(null);
+
+  const darkGold = colors.accentGold || '#D6B364';
+  const themeAccent = isDark ? darkGold : colors.primary;
+  const themeGold = isDark ? darkGold : colors.accent || '#9E7330';
+  const subtleGoldBorder = isDark
+    ? 'rgba(214, 179, 100, 0.28)'
+    : 'rgba(158, 115, 48, 0.26)';
+  const recessedSurface = isDark ? '#081C38' : '#FAF7F0';
+  const activeEnglish = Boolean(showEnglish && englishTranslation);
+  const activePunjabi = Boolean(showPunjabi && punjabiTeeka);
+
+  const handleToggleEnglish = () => {
+    if (!englishTranslation) {
+      setEnglishTranslation(true);
+      setShowEnglish(true);
+    } else {
+      setShowEnglish(prev => !prev);
+    }
+  };
+
+  const handleTogglePunjabi = () => {
+    if (!punjabiTeeka) {
+      setPunjabiTeeka(true);
+      setShowPunjabi(true);
+    } else {
+      setShowPunjabi(prev => !prev);
+    }
+  };
 
   const {
     englishColor,
@@ -152,27 +184,49 @@ export const HukamnamaScreen = ({ navigation, route }) => {
       <View
         style={[
           styles.toolbar,
-          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+          {
+            backgroundColor: colors.surface,
+            borderBottomColor: isDark
+              ? 'rgba(214, 179, 100, 0.18)'
+              : 'rgba(158, 115, 48, 0.20)',
+          },
         ]}
       >
         <View style={styles.toolbarTopRow}>
-          <View style={styles.fontStrip}>
+          <View
+            style={[
+              styles.fontStrip,
+              {
+                backgroundColor: recessedSurface,
+                borderColor: subtleGoldBorder,
+              },
+            ]}
+          >
             {FONT_CONTROLS.map(ctrl => {
               const active = fontSize === ctrl.id;
               return (
                 <Pressable
                   key={ctrl.id}
                   onPress={() => setFontSize(ctrl.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                   style={[
                     styles.fontBtn,
-                    active && { backgroundColor: colors.primary },
+                    active && {
+                      backgroundColor: themeAccent,
+                    },
                   ]}
                 >
                   <Text
                     style={[
                       styles.fontBtnText,
+                      active && styles.fontBtnTextActive,
                       {
-                        color: active ? colors.onPrimary : colors.textSecondary,
+                        color: active
+                          ? isDark
+                            ? '#06162E'
+                            : '#FFFFFF'
+                          : colors.textSecondary,
                       },
                     ]}
                   >
@@ -186,29 +240,33 @@ export const HukamnamaScreen = ({ navigation, route }) => {
           <View style={styles.rightToolbarGroup}>
             <Pressable
               onPress={() => loadHukamnama(true)}
+              accessibilityRole="button"
               accessibilityLabel="Refresh Hukamnama"
-              style={[
+              style={({ pressed }) => [
                 styles.iconPillBtn,
                 {
-                  backgroundColor: colors.surfaceHover,
-                  borderColor: colors.border,
+                  backgroundColor: recessedSurface,
+                  borderColor: subtleGoldBorder,
+                  opacity: pressed ? 0.78 : 1,
                 },
               ]}
             >
-              <IconRefresh size={15} color={colors.primary} />
+              <IconRefresh size={15} color={themeAccent} />
             </Pressable>
             <Pressable
               onPress={() => setShowSettingsSheet(true)}
+              accessibilityRole="button"
               accessibilityLabel="Reader settings"
-              style={[
+              style={({ pressed }) => [
                 styles.iconPillBtn,
                 {
-                  backgroundColor: colors.surfaceHover,
-                  borderColor: colors.border,
+                  backgroundColor: recessedSurface,
+                  borderColor: subtleGoldBorder,
+                  opacity: pressed ? 0.78 : 1,
                 },
               ]}
             >
-              <IconSettings size={16} color={colors.textSecondary} />
+              <IconSettings size={16} color={themeAccent} />
             </Pressable>
           </View>
         </View>
@@ -216,20 +274,31 @@ export const HukamnamaScreen = ({ navigation, route }) => {
         <View style={styles.toggleStrip}>
           <Pressable
             onPress={() => setLarivaar(!larivaar)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: Boolean(larivaar) }}
             style={[
               styles.filterPill,
               {
-                backgroundColor: larivaar
-                  ? colors.primary
-                  : colors.surfaceHover,
-                borderColor: larivaar ? colors.primary : colors.border,
+                backgroundColor: larivaar ? themeAccent : recessedSurface,
+                borderColor: larivaar
+                  ? isDark
+                    ? '#E8CC84'
+                    : colors.primary
+                  : subtleGoldBorder,
               },
             ]}
           >
             <Text
               style={[
                 styles.filterPillText,
-                { color: larivaar ? colors.onPrimary : colors.textSecondary },
+                larivaar && styles.filterPillTextActive,
+                {
+                  color: larivaar
+                    ? isDark
+                      ? '#06162E'
+                      : '#FFFFFF'
+                    : colors.textSecondary,
+                },
               ]}
             >
               ਲੜੀਵਾਰ {larivaar ? 'On' : 'Off'}
@@ -237,22 +306,31 @@ export const HukamnamaScreen = ({ navigation, route }) => {
           </Pressable>
 
           <Pressable
-            onPress={() => setShowEnglish(prev => !prev)}
+            onPress={handleToggleEnglish}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeEnglish }}
             style={[
               styles.filterPill,
               {
-                backgroundColor: showEnglish
-                  ? colors.primary
-                  : colors.surfaceHover,
-                borderColor: showEnglish ? colors.primary : colors.border,
+                backgroundColor: activeEnglish ? themeAccent : recessedSurface,
+                borderColor: activeEnglish
+                  ? isDark
+                    ? '#E8CC84'
+                    : colors.primary
+                  : subtleGoldBorder,
               },
             ]}
           >
             <Text
               style={[
                 styles.filterPillText,
+                activeEnglish && styles.filterPillTextActive,
                 {
-                  color: showEnglish ? colors.onPrimary : colors.textSecondary,
+                  color: activeEnglish
+                    ? isDark
+                      ? '#06162E'
+                      : '#FFFFFF'
+                    : colors.textSecondary,
                 },
               ]}
             >
@@ -261,22 +339,31 @@ export const HukamnamaScreen = ({ navigation, route }) => {
           </Pressable>
 
           <Pressable
-            onPress={() => setShowPunjabi(prev => !prev)}
+            onPress={handleTogglePunjabi}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activePunjabi }}
             style={[
               styles.filterPill,
               {
-                backgroundColor: showPunjabi
-                  ? colors.primary
-                  : colors.surfaceHover,
-                borderColor: showPunjabi ? colors.primary : colors.border,
+                backgroundColor: activePunjabi ? themeAccent : recessedSurface,
+                borderColor: activePunjabi
+                  ? isDark
+                    ? '#E8CC84'
+                    : colors.primary
+                  : subtleGoldBorder,
               },
             ]}
           >
             <Text
               style={[
                 styles.filterPillText,
+                activePunjabi && styles.filterPillTextActive,
                 {
-                  color: showPunjabi ? colors.onPrimary : colors.textSecondary,
+                  color: activePunjabi
+                    ? isDark
+                      ? '#06162E'
+                      : '#FFFFFF'
+                    : colors.textSecondary,
                 },
               ]}
             >
@@ -287,13 +374,14 @@ export const HukamnamaScreen = ({ navigation, route }) => {
       </View>
 
       <ScrollView
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => loadHukamnama(true)}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
+            tintColor={themeAccent}
+            colors={[themeAccent]}
           />
         }
       >
@@ -337,14 +425,63 @@ export const HukamnamaScreen = ({ navigation, route }) => {
         <View
           style={[
             styles.metaCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            !isDark && styles.lightCardShadow,
+            {
+              backgroundColor: colors.surface,
+              borderColor: isDark
+                ? 'rgba(214, 179, 100, 0.34)'
+                : 'rgba(158, 115, 48, 0.30)',
+            },
           ]}
         >
+          <Svg
+            pointerEvents="none"
+            width="100%"
+            height="100%"
+            style={StyleSheet.absoluteFill}
+          >
+            <Defs>
+              <LinearGradient
+                id="hukamMetaSheen"
+                x1="0%"
+                y1="0%"
+                x2="100%"
+                y2="100%"
+              >
+                <Stop
+                  offset="0%"
+                  stopColor={isDark ? darkGold : '#D9BE87'}
+                  stopOpacity={isDark ? 0.11 : 0.14}
+                />
+                <Stop
+                  offset="62%"
+                  stopColor={colors.surface}
+                  stopOpacity={0}
+                />
+              </LinearGradient>
+            </Defs>
+            <Rect
+              width="100%"
+              height="100%"
+              fill="url(#hukamMetaSheen)"
+            />
+          </Svg>
+
           <View style={styles.badgeRow}>
             <View
-              style={[styles.goldBadge, { backgroundColor: colors.accentSoft }]}
+              style={[
+                styles.goldBadge,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(214, 179, 100, 0.14)'
+                    : 'rgba(158, 115, 48, 0.10)',
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.44)'
+                    : 'rgba(158, 115, 48, 0.34)',
+                },
+              ]}
             >
-              <Text style={[styles.goldBadgeText, { color: colors.accent }]}>
+              <Text style={[styles.goldBadgeText, { color: themeGold }]}>
                 ਮੁੱਖਵਾਕ · Sri Harmandir Sahib
               </Text>
             </View>
@@ -353,141 +490,235 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                 style={[
                   styles.angBadge,
                   {
-                    backgroundColor: colors.surfaceHover,
-                    borderColor: colors.border,
+                    backgroundColor: recessedSurface,
+                    borderColor: subtleGoldBorder,
                   },
                 ]}
               >
-                <Text style={[styles.angBadgeText, { color: colors.primary }]}>
+                <Text
+                  style={[
+                    styles.angBadgeText,
+                    { color: isDark ? '#F3DC9A' : colors.primary },
+                  ]}
+                >
                   ਅੰਗ {hukamnama.ang} · Ang {hukamnama.ang}
                 </Text>
               </View>
             )}
           </View>
 
-          <View style={styles.dateRow}>
-            <IconCalendar size={15} color={colors.accent} />
-            <Text style={[styles.dateText, { color: colors.text }]}>
-              {hukamnama?.date?.gregorianLabel || 'Today'}
-            </Text>
+          <View style={styles.dateBlock}>
+            <View style={styles.dateRow}>
+              <View
+                style={[
+                  styles.dateIconWrap,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(214, 179, 100, 0.12)'
+                      : 'rgba(158, 115, 48, 0.10)',
+                    borderColor: subtleGoldBorder,
+                  },
+                ]}
+              >
+                <IconCalendar size={14} color={themeGold} />
+              </View>
+              <Text
+                style={[
+                  styles.dateText,
+                  { color: colors.heading || colors.text },
+                ]}
+              >
+                {hukamnama?.date?.gregorianLabel || 'Today'}
+              </Text>
+            </View>
+
+            {Boolean(hukamnama?.date?.nanakshahiEnglish) && (
+              <Text style={[styles.nanaDate, { color: colors.textSecondary }]}>
+                {hukamnama.date.nanakshahiEnglish}
+                {hukamnama?.date?.nanakshahiPunjabi
+                  ? ` · ${hukamnama.date.nanakshahiPunjabi}`
+                  : ''}
+              </Text>
+            )}
+
+            {(Boolean(hukamnama?.raag) || Boolean(hukamnama?.writer)) && (
+              <Text style={[styles.raagWriterText, { color: colors.muted }]}>
+                {[hukamnama.raag, hukamnama.writer].filter(Boolean).join(' · ')}
+              </Text>
+            )}
           </View>
-
-          {Boolean(hukamnama?.date?.nanakshahiEnglish) && (
-            <Text style={[styles.nanaDate, { color: colors.textSecondary }]}>
-              {hukamnama.date.nanakshahiEnglish}
-              {hukamnama?.date?.nanakshahiPunjabi
-                ? ` · ${hukamnama.date.nanakshahiPunjabi}`
-                : ''}
-            </Text>
-          )}
-
-          {(Boolean(hukamnama?.raag) || Boolean(hukamnama?.writer)) && (
-            <Text style={[styles.raagWriterText, { color: colors.muted }]}>
-              {[hukamnama.raag, hukamnama.writer].filter(Boolean).join(' · ')}
-            </Text>
-          )}
 
           {Boolean(hukamnama?.ang) && (
             <Pressable
               onPress={handleOpenAngInReader}
-              style={[
+              accessibilityRole="button"
+              style={({ pressed }) => [
                 styles.openAngBtn,
                 {
-                  backgroundColor: colors.surfaceHover,
-                  borderColor: colors.border,
+                  backgroundColor: isDark
+                    ? 'rgba(214, 179, 100, 0.14)'
+                    : '#EDF4F0',
+                  borderColor: isDark
+                    ? 'rgba(214, 179, 100, 0.48)'
+                    : 'rgba(30, 70, 57, 0.28)',
+                  opacity: pressed ? 0.85 : 1,
                 },
               ]}
             >
-              <IconBookOpen size={15} color={colors.primary} />
-              <Text style={[styles.openAngText, { color: colors.primary }]}>
+              <IconBookOpen
+                size={15}
+                color={isDark ? darkGold : colors.primary}
+              />
+              <Text
+                style={[
+                  styles.openAngText,
+                  { color: isDark ? '#F5DF9E' : colors.primary },
+                ]}
+              >
                 Open Ang {hukamnama.ang} in Reader
               </Text>
-              <IconArrowRight size={14} color={colors.accent} />
+              <IconArrowRight
+                size={14}
+                color={isDark ? darkGold : colors.accent || '#9E7330'}
+              />
             </Pressable>
           )}
         </View>
 
-        {/* Hukamnama Verses */}
-        <View style={styles.versesList}>
-          {(hukamnama?.verses || []).map(verse => {
-            const gurmukhiLine = formatGurmukhiLine(verse, larivaar);
-            return (
-              <Pressable
-                key={verse.id}
-                onLongPress={() => setSelectedLibraryVerse(verse)}
-                style={styles.verseItem}
-              >
-                {showGurbani && (
-                  <Text
-                    style={[
-                      styles.gurmukhiText,
-                      {
-                        color: colors.scripture,
-                        fontSize: gurbaniFontSize,
-                        lineHeight: Math.round(gurbaniFontSize * 1.8),
-                      },
-                    ]}
-                  >
-                    {gurmukhiLine}
-                  </Text>
-                )}
+        {/* Hukamnama Verses Sanctuary Card */}
+        <View
+          style={[
+            styles.scriptureCard,
+            !isDark && styles.lightCardShadow,
+            {
+              backgroundColor: isDark ? '#081C38' : '#FFFEFA',
+              borderColor: subtleGoldBorder,
+            },
+          ]}
+        >
+          <View style={styles.scriptureOrnamentRow}>
+            <View
+              style={[
+                styles.ornamentLine,
+                { backgroundColor: subtleGoldBorder },
+              ]}
+            />
+            <Text style={[styles.ornamentMark, { color: themeGold }]}>
+              ੴ
+            </Text>
+            <View
+              style={[
+                styles.ornamentLine,
+                { backgroundColor: subtleGoldBorder },
+              ]}
+            />
+          </View>
 
-                {Boolean(punjlish) && Boolean(verse.transliteration) && (
-                  <Text
-                    style={[
-                      styles.translitText,
-                      {
-                        color: englishColor,
-                        fontSize: englishFontSize,
-                        lineHeight: Math.round(
-                          englishFontSize * (englishAlone ? 1.55 : 1.5),
-                        ),
-                      },
-                    ]}
-                  >
-                    {verse.transliteration}
-                  </Text>
-                )}
-
-                {Boolean(hindiTransliteration) &&
-                  Boolean(verse.hindiTransliteration) && (
+          <View style={styles.versesList}>
+            {(hukamnama?.verses || []).map((verse, idx, arr) => {
+              const gurmukhiLine = formatGurmukhiLine(verse, larivaar);
+              const isLast = idx === arr.length - 1;
+              return (
+                <Pressable
+                  key={verse.id}
+                  onLongPress={() => setSelectedLibraryVerse(verse)}
+                  style={({ pressed }) => [
+                    styles.verseItem,
+                    !isLast && {
+                      borderBottomWidth: StyleSheet.hairlineWidth,
+                      borderBottomColor: isDark
+                        ? 'rgba(214, 179, 100, 0.12)'
+                        : 'rgba(158, 115, 48, 0.14)',
+                    },
+                    pressed && {
+                      backgroundColor: isDark
+                        ? 'rgba(214, 179, 100, 0.06)'
+                        : 'rgba(158, 115, 48, 0.05)',
+                    },
+                  ]}
+                >
+                  {showGurbani && (
                     <Text
                       style={[
-                        styles.hindiText,
+                        styles.gurmukhiText,
                         {
-                          color: hindiColor,
-                          fontSize: hindiFontSize,
+                          color: colors.scripture,
+                          fontSize: gurbaniFontSize,
+                          lineHeight: Math.round(gurbaniFontSize * 1.8),
+                        },
+                      ]}
+                    >
+                      {gurmukhiLine}
+                    </Text>
+                  )}
+
+                  {Boolean(punjlish) && Boolean(verse.transliteration) && (
+                    <Text
+                      style={[
+                        styles.translitText,
+                        {
+                          color: englishColor,
+                          fontSize: englishFontSize,
                           lineHeight: Math.round(
-                            hindiFontSize * (hindiAlone ? 1.65 : 1.55),
+                            englishFontSize * (englishAlone ? 1.55 : 1.5),
                           ),
                         },
                       ]}
                     >
-                      {verse.hindiTransliteration}
+                      {verse.transliteration}
                     </Text>
                   )}
 
-                {showEnglish &&
-                  englishTranslation &&
-                  Boolean(verse.translation) && (
-                  <Text style={[styles.englishText, { color: colors.text }]}>
-                    {verse.translation}
-                  </Text>
-                )}
+                  {Boolean(hindiTransliteration) &&
+                    Boolean(verse.hindiTransliteration) && (
+                      <Text
+                        style={[
+                          styles.hindiText,
+                          {
+                            color: hindiColor,
+                            fontSize: hindiFontSize,
+                            lineHeight: Math.round(
+                              hindiFontSize * (hindiAlone ? 1.65 : 1.55),
+                            ),
+                          },
+                        ]}
+                      >
+                        {verse.hindiTransliteration}
+                      </Text>
+                    )}
 
-                {showPunjabi && punjabiTeeka && Boolean(verse.teeka) && (
-                  <Text style={[styles.punjabiText, { color: colors.teeka }]}>
-                    {verse.teeka}
-                  </Text>
-                )}
-              </Pressable>
-            );
-          })}
+                  {showEnglish &&
+                    englishTranslation &&
+                    Boolean(verse.translation) && (
+                    <Text style={[styles.englishText, { color: colors.text }]}>
+                      {verse.translation}
+                    </Text>
+                  )}
+
+                  {showPunjabi && punjabiTeeka && Boolean(verse.teeka) && (
+                    <Text style={[styles.punjabiText, { color: colors.teeka }]}>
+                      {verse.teeka}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
-        <Text style={[styles.footerNote, { color: colors.muted }]}>
-          Long-press any line to bookmark or add a personal note
-        </Text>
+        <View
+          style={[
+            styles.footerHintPill,
+            {
+              backgroundColor: colors.surface,
+              borderColor: subtleGoldBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.footerNote, { color: colors.muted }]}>
+            Long-press any line to bookmark or add a personal note
+          </Text>
+        </View>
       </ScrollView>
 
       <ReaderSettingsSheet
@@ -518,17 +749,22 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
-    gap: 8,
+    gap: 9,
   },
   toolbarTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   fontStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    borderWidth: 1,
+    borderRadius: RADII.md,
+    padding: 3,
+    gap: 2,
+    flexShrink: 1,
   },
   fontBtn: {
     paddingHorizontal: 10,
@@ -539,10 +775,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.uiSemiBold,
     fontSize: 12,
   },
+  fontBtnTextActive: {
+    fontFamily: FONTS.uiBold,
+  },
   rightToolbarGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   iconPillBtn: {
     width: 34,
@@ -558,7 +797,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterPill: {
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: 13,
     paddingVertical: 6,
     borderRadius: RADII.full,
     borderWidth: 1,
@@ -567,10 +806,20 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.gurbaniMedium,
     fontSize: 12,
   },
+  filterPillTextActive: {
+    fontFamily: FONTS.gurbaniSemiBold,
+  },
   scrollContent: {
     padding: SPACING.base,
-    paddingBottom: 90,
+    paddingBottom: 96,
     gap: SPACING.base,
+  },
+  lightCardShadow: {
+    elevation: 2,
+    shadowColor: '#1E3A2F',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
   },
   inlineErrorBanner: {
     borderWidth: 1,
@@ -582,10 +831,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   metaCard: {
-    borderRadius: RADII.lg,
+    borderRadius: RADII.xl,
     borderWidth: 1,
     padding: SPACING.base,
-    gap: SPACING.sm,
+    gap: 12,
+    overflow: 'hidden',
   },
   badgeRow: {
     flexDirection: 'row',
@@ -596,62 +846,100 @@ const styles = StyleSheet.create({
   },
   goldBadge: {
     paddingHorizontal: SPACING.md,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: RADII.full,
+    borderWidth: 1,
   },
   goldBadgeText: {
-    fontFamily: FONTS.gurbaniMedium,
-    fontSize: 12,
+    fontFamily: FONTS.gurbaniSemiBold,
+    fontSize: 11.5,
   },
   angBadge: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
-    borderRadius: RADII.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.full,
     borderWidth: 1,
   },
   angBadgeText: {
-    fontFamily: FONTS.gurbaniMedium,
-    fontSize: 12,
+    fontFamily: FONTS.gurbaniSemiBold,
+    fontSize: 11.5,
+  },
+  dateBlock: {
+    gap: 4,
   },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 2,
+    gap: 9,
+  },
+  dateIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dateText: {
+    flex: 1,
     fontFamily: FONTS.editorialSemiBold,
     fontSize: 18,
   },
   nanaDate: {
     fontFamily: FONTS.gurbaniRegular,
     fontSize: 13,
+    paddingLeft: 37,
   },
   raagWriterText: {
-    fontFamily: FONTS.uiRegular,
+    fontFamily: FONTS.uiMedium,
     fontSize: 12,
+    paddingLeft: 37,
   },
   openAngBtn: {
-    marginTop: 4,
+    marginTop: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     borderWidth: 1,
-    borderRadius: RADII.md,
-    paddingVertical: 9,
+    borderRadius: RADII.lg,
+    paddingVertical: 10,
     paddingHorizontal: SPACING.md,
   },
   openAngText: {
     fontFamily: FONTS.uiSemiBold,
     fontSize: 13,
   },
+  scriptureCard: {
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+  scriptureOrnamentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: SPACING.xs,
+    paddingHorizontal: SPACING.sm,
+  },
+  ornamentLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+  },
+  ornamentMark: {
+    fontFamily: FONTS.gurbaniSemiBold,
+    fontSize: 16,
+  },
   versesList: {
-    gap: SPACING.md,
+    gap: 0,
   },
   verseItem: {
-    paddingVertical: SPACING.sm,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
     alignItems: 'center',
+    borderRadius: RADII.md,
     gap: 6,
   },
   gurmukhiText: {
@@ -678,11 +966,18 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
+  footerHintPill: {
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderRadius: RADII.full,
+    paddingHorizontal: SPACING.base,
+    paddingVertical: 7,
+    marginTop: 2,
+  },
   footerNote: {
     fontFamily: FONTS.uiRegular,
     fontSize: 11,
     textAlign: 'center',
-    marginTop: SPACING.sm,
   },
 });
 

@@ -8,6 +8,8 @@ const VARIANT_MAP = {
   resolved: "success",
   healthy: "success",
   ok: "success",
+  processed: "success",
+  live: "success",
 
   pending: "warning",
   created: "warning",
@@ -19,6 +21,9 @@ const VARIANT_MAP = {
   disabled: "neutral",
   archived: "neutral",
   cancelled: "neutral",
+  ended: "neutral",
+  ignored: "neutral",
+  duplicate: "neutral",
 
   failed: "danger",
   refunded: "warning",

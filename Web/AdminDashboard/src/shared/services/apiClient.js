@@ -1,52 +1,57 @@
-const STORAGE_TOKEN_KEY = "shabadsetu_admin_token";
+const DEFAULT_PROD_API = "https://shabad-setu-app.vercel.app/api/v1";
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV
-    ? "/api/v1"
-    : "https://shabad-setu-app.vercel.app/api/v1");
+  (import.meta.env.DEV ? "/api/v1" : DEFAULT_PROD_API);
 
-export function getStoredAdminToken() {
-  try {
-    return window.localStorage.getItem(STORAGE_TOKEN_KEY) || "";
-  } catch {
-    return "";
-  }
-}
+let memoryCsrfToken = "";
 
-export function setStoredAdminToken(token) {
-  try {
-    if (token) {
-      window.localStorage.setItem(STORAGE_TOKEN_KEY, token);
-    } else {
-      window.localStorage.removeItem(STORAGE_TOKEN_KEY);
+const readCookieValue = (name) => {
+  if (typeof document === "undefined") return "";
+  const prefix = `${name}=`;
+  const parts = String(document.cookie || "").split(";");
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
     }
-  } catch {
-    // Ignore storage unavailability
   }
-}
+  return "";
+};
 
-export async function apiRequest(path, options = {}) {
-  const {
-    method = "GET",
-    body = undefined,
-    headers = {},
-    responseType = "json",
-  } = options;
+export const getCsrfToken = () =>
+  memoryCsrfToken || readCookieValue("shabadsetu_csrf") || "";
 
-  const token = getStoredAdminToken();
-  const reqHeaders = { ...headers };
-  if (token) {
-    reqHeaders.Authorization = `Bearer ${token}`;
-  }
+export const setCsrfToken = (token) => {
+  memoryCsrfToken = token || "";
+};
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export async function apiRequest(
+  path,
+  { method = "GET", body, headers = {}, responseType = "json" } = {}
+) {
+  const upperMethod = String(method || "GET").toUpperCase();
+  const finalHeaders = {
+    ...headers,
+  };
+
   if (body !== undefined && !(body instanceof FormData)) {
-    reqHeaders["Content-Type"] = "application/json";
+    finalHeaders["Content-Type"] = "application/json";
   }
 
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
-  const res = await fetch(`${API_BASE_URL}${cleanPath}`, {
-    method,
-    headers: reqHeaders,
+  if (MUTATING_METHODS.has(upperMethod)) {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      finalHeaders["X-CSRF-Token"] = csrf;
+    }
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: upperMethod,
+    headers: finalHeaders,
+    credentials: "include",
     body:
       body === undefined
         ? undefined
@@ -56,27 +61,29 @@ export async function apiRequest(path, options = {}) {
   });
 
   if (responseType === "blob") {
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || "Download failed");
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "Download failed");
+      throw new Error(errText || "Download failed");
     }
-    return res.blob();
+    return response.blob();
   }
 
-  const payload = await res.json().catch(() => null);
-  if (!res.ok || payload?.success === false) {
-    const err = new Error(
-      payload?.message || `Request failed with status ${res.status}`
-    );
-    err.status = res.status;
-    err.details = payload?.errors || null;
-    if (res.status === 401 && cleanPath !== "/admin/auth/login") {
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      setCsrfToken("");
       window.dispatchEvent(new CustomEvent("admin:unauthorized"));
     }
+    const err = new Error(
+      payload?.message || `Request failed (${response.status})`
+    );
+    err.status = response.status;
+    err.payload = payload;
     throw err;
   }
 
-  return payload?.data ?? payload;
+  return payload?.data !== undefined ? payload.data : payload;
 }
 
 export default apiRequest;

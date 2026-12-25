@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Permit HTTP fallback Icecast streams exclusively for official SGPC / SikhNet hosts -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">sgpc.net</domain>
+        <domain includeSubdomains="false">123.63.122.242</domain>
+        <domain includeSubdomains="true">sikhnet.com</domain>
+    </domain-config>
+
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+            <certificates src="system" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

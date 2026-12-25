@@ -1,16 +1,16 @@
 export function StatCard({ title, value, subtitle, icon: IconComponent }) {
   return (
-    <div className="stat-card">
+    <div className="ac-kpi-card">
       <div className="stat-top">
-        <span>{title}</span>
+        <span className="ac-kpi-label">{title}</span>
         {IconComponent ? (
           <span className="stat-icon" aria-hidden="true">
-            <IconComponent size={16} />
+            <IconComponent size={15} />
           </span>
         ) : null}
       </div>
-      <div className="stat-value">{value}</div>
-      {subtitle ? <div className="stat-foot">{subtitle}</div> : null}
+      <div className="ac-kpi-value">{value}</div>
+      {subtitle ? <div className="stat-foot" style={{ marginTop: 4 }}>{subtitle}</div> : null}
     </div>
   );
 }
