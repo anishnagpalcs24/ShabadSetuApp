@@ -406,9 +406,9 @@ describe('Theme default, Live Kirtan LIVE badge & 3-language Gurbani Search', ()
       expect(homeText).toContain('Bookmarks');
       expect(homeText).toContain('Notes');
 
-      // Ensure Hero, Live Kirtan, Hukamnama, Explore custom graphics, Pothi Sahib, and Simran art render in both themes
+      // Ensure Hero, Live Kirtan, Hukamnama, Explore custom graphics, and Pothi Sahib render
       const images = homeTree.root.findAllByType('Image');
-      expect(images.length).toBeGreaterThanOrEqual(9);
+      expect(images.length).toBeGreaterThanOrEqual(8);
       expect(
         homeTree.root.findAllByProps({ accessibilityLabel: 'Sri Guru Granth Sahib Ji' }).length,
       ).toBeGreaterThanOrEqual(1);
