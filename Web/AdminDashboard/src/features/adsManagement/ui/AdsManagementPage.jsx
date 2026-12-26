@@ -41,6 +41,13 @@ export function AdsManagementPage() {
 
       <StateNotice type="error" message={ads.error} onRetry={ads.refreshActiveTab} />
 
+      {ads.migrationPending ? (
+        <StateNotice
+          type="info"
+          message="Database migration 011_create_ads_management_tables is pending on PostgreSQL. Showing safe read-only defaults; apply migration 011 to save changes."
+        />
+      ) : null}
+
       <div style={{ overflowX: "auto" }}>
         <div className="ac-segmented" role="tablist" aria-label="Ads Management sections">
           {TABS.map((tab) => (

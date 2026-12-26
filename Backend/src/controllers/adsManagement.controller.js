@@ -69,7 +69,10 @@ export const listAdPlacements = async (req, res, next) => {
     return sendSuccess(res, {
       statusCode: 200,
       message: "Ad placements fetched",
-      data: { placements },
+      data: {
+        placements: Array.from(placements || []),
+        migrationPending: Boolean(placements?.migrationPending),
+      },
     });
   } catch (error) {
     next(error);

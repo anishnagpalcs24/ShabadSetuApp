@@ -5,6 +5,8 @@ import app from "../src/app.js";
 import db, { pool } from "../src/config/db.js";
 import adsManagementService from "../src/services/adsManagement.service.js";
 import admobService from "../src/services/admob.service.js";
+import errorHandler from "../src/middleware/error-handler.js";
+import AppError from "../src/utils/app-error.js";
 import { requireModule } from "../src/middleware/adminAuth.js";
 
 function withTestServer(fn) {
@@ -371,5 +373,117 @@ describe("Ads Management Module, AdMob API & Remote Mobile Config", () => {
     });
     assert.equal(missingPub.verified, false);
     assert.equal(missingPub.status, "publisher_missing");
+  });
+
+  test("5. errorHandler in Vercel/production preserves operational 503 AppError messages while masking 500s", () => {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = "1";
+    const req = { method: "GET", originalUrl: "/api/v1/admin/ads/overview" };
+
+    const capture = (err) => {
+      let status = 0;
+      let payload = null;
+      const res = {
+        status(code) {
+          status = code;
+          return this;
+        },
+        json(body) {
+          payload = body;
+          return this;
+        },
+      };
+      errorHandler(err, req, res, () => {});
+      return { status, payload };
+    };
+
+    try {
+      const op503 = capture(
+        new AppError(
+          "Ads Management database tables are not initialized. Please apply migration 011_create_ads_management_tables.",
+          503
+        )
+      );
+      assert.equal(op503.status, 503);
+      assert.ok(op503.payload.message.includes("migration 011"));
+
+      const raw500 = capture(new Error("relation password_hash leaked"));
+      assert.equal(raw500.status, 500);
+      assert.equal(
+        raw500.payload.message,
+        "An internal server error occurred. Please try again later."
+      );
+
+      const nonOp503 = capture(Object.assign(new Error("raw pg fail"), { statusCode: 503 }));
+      assert.equal(nonOp503.status, 503);
+      assert.equal(
+        nonOp503.payload.message,
+        "An internal server error occurred. Please try again later."
+      );
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
+  });
+
+  test("6. Read endpoints gracefully fall back with migrationPending when ad_* tables return 42P01, while writes throw 503", async () => {
+    const origQuery = db.query.bind(db);
+    const origConnect = pool.connect.bind(pool);
+    const missingTableErr = Object.assign(
+      new Error('relation "ad_configuration" does not exist'),
+      { code: "42P01" }
+    );
+
+    db.query = async () => {
+      throw missingTableErr;
+    };
+    pool.connect = async () => ({
+      query: async () => {
+        throw missingTableErr;
+      },
+      release: () => {},
+    });
+
+    try {
+      const placements = await adsManagementService.listPlacements();
+      assert.equal(placements.length, 7);
+      assert.equal(placements.migrationPending, true);
+
+      const controls = await adsManagementService.getControls();
+      assert.equal(controls.migrationPending, true);
+      assert.equal(controls.config.globalAdsEnabled, true);
+      assert.equal(controls.placements.length, 7);
+
+      const overview = await adsManagementService.getOverview();
+      assert.equal(overview.migrationPending, true);
+      assert.equal(overview.placementSummary.total, 7);
+      assert.equal(overview.placementSummary.enabled, 3);
+
+      const settings = await adsManagementService.getSettings();
+      assert.equal(settings.migrationPending, true);
+      assert.equal(settings.settings.admobPublisherId, "pub-1322817830606512");
+
+      const compliance = await adsManagementService.getComplianceOverview({
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => "google.com, pub-1322817830606512, DIRECT, f08c47fec0942fa0\n",
+        }),
+      });
+      assert.equal(compliance.migrationPending, true);
+      assert.equal(compliance.appAdsTxt.verified, true);
+
+      await assert.rejects(
+        () =>
+          adsManagementService.updateControls(
+            { globalAdsEnabled: false },
+            { admin: { id: "a1", email: "a@s.org", role: "super_admin" } }
+          ),
+        (err) => err?.statusCode === 503 && /migration 011/i.test(err.message)
+      );
+    } finally {
+      db.query = origQuery;
+      pool.connect = origConnect;
+    }
   });
 });

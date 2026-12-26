@@ -32,6 +32,7 @@ export function useAdsManagement() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [migrationPending, setMigrationPending] = useState(false);
 
   const loadOverview = useCallback(async () => {
     const res = await adsService.getOverview({
@@ -39,31 +40,41 @@ export function useAdsManagement() {
       startDate: dateRange === "custom" ? customStartDate : "",
       endDate: dateRange === "custom" ? customEndDate : "",
     });
+    setMigrationPending(Boolean(res?.migrationPending));
     setOverview(res);
   }, [dateRange, customStartDate, customEndDate]);
 
   const loadPlacements = useCallback(async () => {
     const res = await adsService.listPlacements();
+    if (res?.migrationPending !== undefined) {
+      setMigrationPending(Boolean(res.migrationPending));
+    }
     setPlacements(res?.placements || []);
   }, []);
 
   const loadControls = useCallback(async () => {
     const res = await adsService.getControls();
+    setMigrationPending(Boolean(res?.migrationPending));
     setControlsData(res);
   }, []);
 
   const loadReports = useCallback(async () => {
     const res = await adsService.getReports(reportFilters);
+    if (res?.report?.migrationPending !== undefined) {
+      setMigrationPending(Boolean(res.report.migrationPending));
+    }
     setReportsData(res?.report || null);
   }, [reportFilters]);
 
   const loadCompliance = useCallback(async () => {
     const res = await adsService.getCompliance();
+    setMigrationPending(Boolean(res?.migrationPending));
     setComplianceData(res);
   }, []);
 
   const loadSettings = useCallback(async () => {
     const res = await adsService.getSettings();
+    setMigrationPending(Boolean(res?.migrationPending));
     setSettingsData(res);
   }, []);
 
@@ -141,6 +152,7 @@ export function useAdsManagement() {
     loading,
     busy,
     error,
+    migrationPending,
     refreshActiveTab,
     syncNow: () =>
       runMutation(

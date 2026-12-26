@@ -87,6 +87,204 @@ const FALLBACK_PUBLIC_CONFIG = {
 
 const isMissingTableError = (err) => err?.code === "42P01";
 
+const buildFallbackAdminConfig = () => ({
+  id: 1,
+  globalAdsEnabled: true,
+  maintenancePause: false,
+  pauseReason: "",
+  maxInterstitialsPerSession: 3,
+  minInterstitialIntervalSeconds: 120,
+  maxDailyImpressionsPerUser: 20,
+  appOpenCooldownMinutes: 30,
+  restrictedRoutes: [...DEFAULT_RESTRICTED_ROUTES],
+  allowForcedRewarded: false,
+  admobPublisherId: env.ADMOB_PUBLISHER_ID || "pub-1322817830606512",
+  admobAndroidAppId:
+    env.ADMOB_ANDROID_APP_ID || "ca-app-pub-1322817830606512~8447015275",
+  admobIosAppId: env.ADMOB_IOS_APP_ID || "",
+  admobSettings: {
+    appAdsTxtUrl: env.APP_ADS_TXT_URL || "https://shabadsetu.vercel.app/app-ads.txt",
+    umpConsentEnabled: true,
+    blockSpiritualInterruptions: true,
+  },
+  configVersion: 1,
+  updatedAt: null,
+});
+
+const FALLBACK_PLACEMENT_ROWS = [
+  {
+    id: "fallback-home_banner",
+    placement_key: "home_banner",
+    name: "Home Screen Banner",
+    screen_location: "HomeScreen (pinned bottom)",
+    description:
+      "Existing inline adaptive banner pinned cleanly above the bottom navigation bar on HomeScreen.",
+    ad_format: "adaptive_banner",
+    android_ad_unit_id: "ca-app-pub-1322817830606512/3685256148",
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "production",
+    enabled: true,
+    implementation_status: "implemented",
+    settings: { pinned: true, maxHeight: 70 },
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "fallback-interstitial_nav",
+    placement_key: "interstitial_nav",
+    name: "Interstitial Ad",
+    screen_location: "HomeScreen tool & utility navigation transitions",
+    description:
+      "Existing preloaded interstitial shown between eligible non-spiritual navigation transitions with cooldown enforcement.",
+    ad_format: "interstitial",
+    android_ad_unit_id: "ca-app-pub-1322817830606512/7348937470",
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "production",
+    enabled: true,
+    implementation_status: "implemented",
+    settings: { respectSpiritualRoutes: true, respectActiveAudio: true },
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "fallback-app_open",
+    placement_key: "app_open",
+    name: "App Open Ad",
+    screen_location: "App launch & foreground resume (non-spiritual screens)",
+    description:
+      "Existing App Open ad shown on startup/resume outside Gurbani reading, Paath, Audio, Live Kirtan, and Hukamnama.",
+    ad_format: "app_open",
+    android_ad_unit_id: "ca-app-pub-1322817830606512/1742006127",
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "production",
+    enabled: true,
+    implementation_status: "implemented",
+    settings: { maxAdAgeHours: 4, respectSpiritualRoutes: true },
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "fallback-gurbani_banner",
+    placement_key: "gurbani_banner",
+    name: "Gurbani Screen Banner",
+    screen_location: "Gurbani Reader screen (planned)",
+    description:
+      "Suggested future placement; currently unimplemented to keep scripture reading distraction-free.",
+    ad_format: "adaptive_banner",
+    android_ad_unit_id: null,
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "test",
+    enabled: false,
+    implementation_status: "planned",
+    settings: {},
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "fallback-search_native",
+    placement_key: "search_native",
+    name: "Search Screen Native Ad",
+    screen_location: "Search screen results footer (planned)",
+    description:
+      "Suggested future native placement; currently unimplemented in ShabadSetu Mobile.",
+    ad_format: "native",
+    android_ad_unit_id: null,
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "test",
+    enabled: false,
+    implementation_status: "planned",
+    settings: {},
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "fallback-audio_banner",
+    placement_key: "audio_banner",
+    name: "Audio Section Banner",
+    screen_location: "Audio library list bottom (planned)",
+    description:
+      "Suggested future placement; currently unimplemented to keep Kirtan listening clean.",
+    ad_format: "adaptive_banner",
+    android_ad_unit_id: null,
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "test",
+    enabled: false,
+    implementation_status: "planned",
+    settings: {},
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "fallback-rewarded_general",
+    placement_key: "rewarded_general",
+    name: "Rewarded Ad",
+    screen_location: "Optional future Seva/feature support (planned)",
+    description:
+      "Suggested optional rewarded placement; never forced in ShabadSetu Mobile.",
+    ad_format: "rewarded",
+    android_ad_unit_id: null,
+    ios_ad_unit_id: null,
+    platform: "android",
+    environment_mode: "test",
+    enabled: false,
+    implementation_status: "planned",
+    settings: { voluntaryOnly: true },
+    created_at: null,
+    updated_at: null,
+  },
+];
+
+const buildFallbackPlacements = ({
+  search = "",
+  adFormat = "",
+  platform = "",
+  enabled = "",
+  implementationStatus = "",
+} = {}) => {
+  const q = String(search || "").trim().toLowerCase();
+  const rows = FALLBACK_PLACEMENT_ROWS.filter((p) => {
+    if (
+      q &&
+      !p.placement_key.toLowerCase().includes(q) &&
+      !p.name.toLowerCase().includes(q) &&
+      !p.screen_location.toLowerCase().includes(q)
+    ) {
+      return false;
+    }
+    if (adFormat && adFormat !== "all" && p.ad_format !== String(adFormat).trim()) {
+      return false;
+    }
+    if (platform && platform !== "all" && p.platform !== String(platform).trim()) {
+      return false;
+    }
+    if (
+      (enabled === "true" || enabled === true || enabled === "false" || enabled === false) &&
+      p.enabled !== (enabled === true || enabled === "true")
+    ) {
+      return false;
+    }
+    if (
+      implementationStatus &&
+      implementationStatus !== "all" &&
+      p.implementation_status !== String(implementationStatus).trim()
+    ) {
+      return false;
+    }
+    return true;
+  }).map((row) => ({ ...row }));
+  Object.defineProperty(rows, "migrationPending", {
+    value: true,
+    enumerable: false,
+  });
+  return rows;
+};
+
 const ensureTablesReadyError = (err) => {
   if (isMissingTableError(err)) {
     throw new AppError(
@@ -309,6 +507,15 @@ export const adsManagementService = {
       );
       return rows;
     } catch (err) {
+      if (isMissingTableError(err)) {
+        return buildFallbackPlacements({
+          search,
+          adFormat,
+          platform,
+          enabled,
+          implementationStatus,
+        });
+      }
       ensureTablesReadyError(err);
     }
   },
@@ -700,6 +907,15 @@ export const adsManagementService = {
         auditLogs,
       };
     } catch (err) {
+      if (isMissingTableError(err)) {
+        return {
+          config: buildFallbackAdminConfig(),
+          placements: Array.from(buildFallbackPlacements()),
+          history: [],
+          auditLogs: [],
+          migrationPending: true,
+        };
+      }
       ensureTablesReadyError(err);
     }
   },
@@ -1028,6 +1244,36 @@ export const adsManagementService = {
         },
       };
     } catch (err) {
+      if (isMissingTableError(err)) {
+        const cfg = buildFallbackAdminConfig();
+        const placements = Array.from(buildFallbackPlacements());
+        const report = await admobService.fetchNetworkReport({
+          range,
+          startDate,
+          endDate,
+          publisherIdOverride: cfg.admobPublisherId,
+          admobClientOverride,
+        });
+        return {
+          config: cfg,
+          placementSummary: {
+            total: placements.length,
+            implemented: placements.filter(
+              (p) => p.implementation_status === "implemented"
+            ).length,
+            planned: placements.filter((p) => p.implementation_status === "planned")
+              .length,
+            enabled: placements.filter((p) => p.enabled).length,
+          },
+          lastSuccessfulSyncAt: null,
+          syncHistory: [],
+          reporting: {
+            ...report,
+            byPlacement: [],
+          },
+          migrationPending: true,
+        };
+      }
       ensureTablesReadyError(err);
     }
   },
@@ -1135,6 +1381,21 @@ export const adsManagementService = {
         admobClientOverride,
       });
     } catch (err) {
+      if (isMissingTableError(err)) {
+        const report = await admobService.fetchNetworkReport({
+          range,
+          startDate,
+          endDate,
+          appId,
+          platform,
+          format,
+          adUnitId,
+          country,
+          publisherIdOverride: buildFallbackAdminConfig().admobPublisherId,
+          admobClientOverride,
+        });
+        return { ...report, migrationPending: true };
+      }
       ensureTablesReadyError(err);
     }
   },
@@ -1211,6 +1472,21 @@ export const adsManagementService = {
           null,
       };
     } catch (err) {
+      if (isMissingTableError(err)) {
+        const cfg = buildFallbackAdminConfig();
+        const diagnostics = admobService.getConnectionDiagnostics({
+          publisherIdOverride: cfg.admobPublisherId,
+          androidAppIdOverride: cfg.admobAndroidAppId,
+          iosAppIdOverride: cfg.admobIosAppId,
+        });
+        return {
+          settings: cfg,
+          diagnostics,
+          syncHistory: [],
+          lastSuccessfulSyncAt: null,
+          migrationPending: true,
+        };
+      }
       ensureTablesReadyError(err);
     }
   },
@@ -1358,6 +1634,37 @@ export const adsManagementService = {
           appAdsResult?.checkedAt || cfg?.admobSettings?.lastComplianceCheckedAt || null,
       };
     } catch (err) {
+      if (isMissingTableError(err)) {
+        const cfg = buildFallbackAdminConfig();
+        const appsState = await admobService.fetchAccountAppsStatus({
+          publisherIdOverride: cfg.admobPublisherId,
+          admobClientOverride,
+        });
+        const appAdsResult = await admobService.verifyAppAdsTxt({
+          appAdsUrl:
+            cfg.admobSettings?.appAdsTxtUrl ||
+            env.APP_ADS_TXT_URL ||
+            "https://shabadsetu.vercel.app/app-ads.txt",
+          publisherId: cfg.admobPublisherId,
+          fetchImpl,
+        });
+        return {
+          publisherId: cfg.admobPublisherId,
+          androidAppId: cfg.admobAndroidAppId,
+          iosAppId: cfg.admobIosAppId || null,
+          admobApiApps: appsState,
+          appAdsTxt: appAdsResult,
+          consentAndPolicy: {
+            umpConsentConfiguredInApp: true,
+            emulatorTestAdGuardEnabled: true,
+            spiritualScreensProtected: DEFAULT_RESTRICTED_ROUTES.length,
+            forcedRewardedBlocked: true,
+          },
+          admobConsoleUrl: "https://apps.admob.com",
+          lastVerifiedAt: appAdsResult?.checkedAt || null,
+          migrationPending: true,
+        };
+      }
       ensureTablesReadyError(err);
     }
   },
