@@ -33,6 +33,7 @@ export function useAdsManagement() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [migrationPending, setMigrationPending] = useState(false);
+  const [connectionTestResult, setConnectionTestResult] = useState(null);
 
   const loadOverview = useCallback(async () => {
     const res = await adsService.getOverview({
@@ -132,6 +133,33 @@ export function useAdsManagement() {
     [toast, refreshActiveTab]
   );
 
+  const testConnection = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await adsService.testConnection();
+      setConnectionTestResult(result);
+      if (result?.authenticated) {
+        toast.success("AdMob Reporting API authenticated successfully.");
+      } else if (result?.connectionStatus === "not_configured") {
+        toast.info(
+          result?.errorMessage ||
+            "Google AdMob API OAuth2 credentials require backend setup."
+        );
+      } else {
+        toast.error(
+          result?.errorMessage || "AdMob Reporting API connection failed."
+        );
+      }
+      await loadSettings().catch(() => {});
+      return result;
+    } catch (err) {
+      toast.error(err.message || "Failed to test AdMob API connection.");
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, [loadSettings, toast]);
+
   return {
     activeTab,
     setActiveTab,
@@ -149,11 +177,13 @@ export function useAdsManagement() {
     reportsData,
     complianceData,
     settingsData,
+    connectionTestResult,
     loading,
     busy,
     error,
     migrationPending,
     refreshActiveTab,
+    testConnection,
     syncNow: () =>
       runMutation(
         () =>

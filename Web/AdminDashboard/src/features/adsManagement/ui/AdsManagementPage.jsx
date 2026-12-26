@@ -126,9 +126,11 @@ export function AdsManagementPage() {
       {ads.activeTab === "settings" ? (
         <SettingsTab
           settingsData={ads.settingsData}
+          connectionTestResult={ads.connectionTestResult}
           loading={ads.loading}
           busy={ads.busy}
           onSaveSettings={ads.saveSettings}
+          onTestConnection={ads.testConnection}
         />
       ) : null}
     </div>

@@ -88,6 +88,13 @@ export const adsService = {
     });
   },
 
+  testConnection() {
+    return apiRequest("/admin/ads/settings/test-connection", {
+      method: "POST",
+      body: {},
+    });
+  },
+
   getCompliance() {
     return apiRequest("/admin/ads/compliance");
   },

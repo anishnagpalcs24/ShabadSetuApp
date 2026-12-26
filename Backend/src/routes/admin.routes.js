@@ -75,6 +75,7 @@ import {
   getAdsOverview,
   getAdsReports,
   listAdPlacements,
+  testAdMobConnection,
   triggerAdMobSync,
   updateAdControls,
   updateAdMobSettings,
@@ -185,6 +186,11 @@ router.get(
 );
 router.get("/ads/settings", requireModule("ads_management"), getAdMobSettings);
 router.put("/ads/settings", requireModule("ads_management"), updateAdMobSettings);
+router.post(
+  "/ads/settings/test-connection",
+  requireModule("ads_management"),
+  testAdMobConnection
+);
 router.get("/ads/compliance", requireModule("ads_management"), getAdsCompliance);
 router.post(
   "/ads/compliance/verify-app-ads",

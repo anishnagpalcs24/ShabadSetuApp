@@ -72,6 +72,11 @@ describe("Admin Dashboard Ads Management Module & API Service", () => {
       await adsService.updateControls({ globalAdsEnabled: false });
       assert.equal(requests[2].method, "PUT");
       assert.deepEqual(requests[2].body, { globalAdsEnabled: false });
+
+      await adsService.testConnection();
+      assert.equal(requests[3].method, "POST");
+      assert.equal(requests[3].headers["X-CSRF-Token"], "csrf-ads-test");
+      assert.ok(requests[3].url.endsWith("/admin/ads/settings/test-connection"));
     } finally {
       setCsrfToken("");
       globalThis.fetch = origFetch;

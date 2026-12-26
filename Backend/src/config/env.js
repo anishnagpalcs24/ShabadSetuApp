@@ -73,9 +73,7 @@ const env = {
   ADMOB_ANDROID_APP_ID:
     process.env.ADMOB_ANDROID_APP_ID ||
     "ca-app-pub-1322817830606512~8447015275",
-  ADMOB_IOS_APP_ID:
-    process.env.ADMOB_IOS_APP_ID ||
-    "ca-app-pub-3940256099942544~1458002511",
+  ADMOB_IOS_APP_ID: process.env.ADMOB_IOS_APP_ID || "",
   APP_ADS_TXT_URL:
     process.env.APP_ADS_TXT_URL || "https://shabadsetu.vercel.app/app-ads.txt",
 

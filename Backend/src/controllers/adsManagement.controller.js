@@ -231,6 +231,24 @@ export const updateAdMobSettings = async (req, res, next) => {
   }
 };
 
+export const testAdMobConnection = async (req, res, next) => {
+  try {
+    const connection = await adsManagementService.testSettingsConnection(
+      {},
+      { admin: req.admin, ipAddress: req.ip }
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: connection.authenticated
+        ? "AdMob API connection succeeded"
+        : connection.errorMessage || "AdMob API connection requires setup",
+      data: connection,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getAdsCompliance = async (req, res, next) => {
   try {
     const compliance = await adsManagementService.getComplianceOverview();

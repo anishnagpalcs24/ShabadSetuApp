@@ -1,7 +1,7 @@
 import db, { withTransaction } from "../config/db.js";
 import env from "../config/env.js";
 import { recordAdminAudit } from "../middleware/adminAuth.js";
-import admobService from "./admob.service.js";
+import admobService, { classifyAdMobIdentifier } from "./admob.service.js";
 import AppError from "../utils/app-error.js";
 
 const PLACEMENT_KEY_RE = /^[a-z][a-z0-9_]{2,63}$/;
@@ -86,6 +86,48 @@ const FALLBACK_PUBLIC_CONFIG = {
 };
 
 const isMissingTableError = (err) => err?.code === "42P01";
+
+const buildDetectedProjectConfig = () => ({
+  publisherId: "pub-1322817830606512",
+  publisherSource: "app-ads.txt & AdMob App ID",
+  appAdsTxtLine: "google.com, pub-1322817830606512, DIRECT, f08c47fec0942fa0",
+  android: {
+    appName: "ShabadSetu",
+    displayName: "Shabad Setu",
+    packageName: "com.shabadsetumobile",
+    appId: "ca-app-pub-1322817830606512~8447015275",
+    appIdInfo: classifyAdMobIdentifier("ca-app-pub-1322817830606512~8447015275"),
+    implementedPlacements: [
+      {
+        placementKey: "home_banner",
+        name: "Home Screen Banner",
+        adFormat: "adaptive_banner",
+        adUnitId: "ca-app-pub-1322817830606512/3685256148",
+        mode: classifyAdMobIdentifier("ca-app-pub-1322817830606512/3685256148").mode,
+      },
+      {
+        placementKey: "interstitial_nav",
+        name: "Interstitial Ad",
+        adFormat: "interstitial",
+        adUnitId: "ca-app-pub-1322817830606512/7348937470",
+        mode: classifyAdMobIdentifier("ca-app-pub-1322817830606512/7348937470").mode,
+      },
+      {
+        placementKey: "app_open",
+        name: "App Open Ad",
+        adFormat: "app_open",
+        adUnitId: "ca-app-pub-1322817830606512/1742006127",
+        mode: classifyAdMobIdentifier("ca-app-pub-1322817830606512/1742006127").mode,
+      },
+    ],
+  },
+  ios: {
+    configuredForProduction: false,
+    sampleTestAppIdInCodebase: "ca-app-pub-3940256099942544~1458002511",
+    sampleTestInfo: classifyAdMobIdentifier("ca-app-pub-3940256099942544~1458002511"),
+    note: "Optional future iOS configuration. Codebase contains Google's sample test iOS App ID only (ca-app-pub-3940256099942544~1458002511) with no production iOS ad units.",
+  },
+});
 
 const buildFallbackAdminConfig = () => ({
   id: 1,
@@ -1456,19 +1498,21 @@ export const adsManagementService = {
         `SELECT * FROM admob_sync_history ORDER BY created_at DESC LIMIT 15`
       );
 
+      const settingsObj = cfg || buildFallbackAdminConfig();
       const diagnostics = admobService.getConnectionDiagnostics({
-        publisherIdOverride: cfg?.admobPublisherId || "",
-        androidAppIdOverride: cfg?.admobAndroidAppId || "",
-        iosAppIdOverride: cfg?.admobIosAppId || "",
+        publisherIdOverride: settingsObj.admobPublisherId || "",
+        androidAppIdOverride: settingsObj.admobAndroidAppId || "",
+        iosAppIdOverride: settingsObj.admobIosAppId || "",
       });
 
       return {
-        settings: cfg,
+        settings: settingsObj,
         diagnostics,
+        detectedProjectConfig: buildDetectedProjectConfig(),
         syncHistory,
         lastSuccessfulSyncAt:
           syncHistory.find((s) => s.status === "success")?.created_at ||
-          cfg?.admobSettings?.lastSyncedAt ||
+          settingsObj.admobSettings?.lastSyncedAt ||
           null,
       };
     } catch (err) {
@@ -1482,6 +1526,7 @@ export const adsManagementService = {
         return {
           settings: cfg,
           diagnostics,
+          detectedProjectConfig: buildDetectedProjectConfig(),
           syncHistory: [],
           lastSuccessfulSyncAt: null,
           migrationPending: true,
@@ -1489,6 +1534,102 @@ export const adsManagementService = {
       }
       ensureTablesReadyError(err);
     }
+  },
+
+  async testSettingsConnection(
+    { admobClientOverride = null } = {},
+    { admin = null, ipAddress = null } = {}
+  ) {
+    let cfg = null;
+    let tablesReady = true;
+    try {
+      const cfgRes = await db.query(
+        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
+      );
+      cfg = mapConfigRow(cfgRes.rows[0]);
+    } catch (err) {
+      if (isMissingTableError(err)) {
+        tablesReady = false;
+      } else {
+        throw err;
+      }
+    }
+
+    const effective = cfg || buildFallbackAdminConfig();
+    const diagnostics = admobService.getConnectionDiagnostics({
+      publisherIdOverride: effective.admobPublisherId || "",
+      androidAppIdOverride: effective.admobAndroidAppId || "",
+      iosAppIdOverride: effective.admobIosAppId || "",
+    });
+    const result = await admobService.testConnection({
+      publisherIdOverride: effective.admobPublisherId || "",
+      androidAppIdOverride: effective.admobAndroidAppId || "",
+      iosAppIdOverride: effective.admobIosAppId || "",
+      admobClientOverride,
+    });
+
+    if (tablesReady && result.configured) {
+      try {
+        await withTransaction(async (client) => {
+          await client.query(
+            `
+            INSERT INTO admob_sync_history (
+              sync_type, status, row_count, error_message, report_summary, triggered_by
+            )
+            VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+            `,
+            [
+              "connection_test",
+              result.connectionStatus === "connected" ? "success" : "failed",
+              result.appsCount || 0,
+              result.errorMessage || null,
+              JSON.stringify({
+                accountName: result.accountName || null,
+                currencyCode: result.currencyCode || null,
+              }),
+              admin?.id || null,
+            ]
+          );
+          if (result.connectionStatus === "connected") {
+            await client.query(
+              `
+              UPDATE ad_configuration
+              SET admob_settings = COALESCE(admob_settings, '{}'::jsonb) || jsonb_build_object(
+                    'lastSyncedAt', $1::text,
+                    'lastAccountName', $2::text
+                  ),
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = 1
+              `,
+              [result.checkedAt, result.accountName || ""]
+            );
+          }
+        });
+      } catch {
+        // Non-fatal connection test telemetry guard
+      }
+      if (admin) {
+        await recordAdminAudit({
+          adminId: admin.id,
+          adminEmail: admin.email,
+          adminRole: admin.role,
+          action: "ads.admob_connection_tested",
+          targetType: "ad_configuration",
+          targetId: "1",
+          details: {
+            connectionStatus: result.connectionStatus,
+            authenticated: result.authenticated,
+          },
+          ipAddress,
+        });
+      }
+    }
+
+    return {
+      ...result,
+      diagnostics,
+      migrationPending: !tablesReady,
+    };
   },
 
   async updateSettings(payload = {}, { admin = null, ipAddress = null } = {}) {
@@ -1546,9 +1687,9 @@ export const adsManagementService = {
           `
           UPDATE ad_configuration
           SET
-            admob_publisher_id = COALESCE($1, admob_publisher_id),
-            admob_android_app_id = COALESCE($2, admob_android_app_id),
-            admob_ios_app_id = COALESCE($3, admob_ios_app_id),
+            admob_publisher_id = $1,
+            admob_android_app_id = $2,
+            admob_ios_app_id = $3,
             admob_settings = $4::jsonb,
             updated_by = $5,
             updated_at = CURRENT_TIMESTAMP
@@ -1556,9 +1697,9 @@ export const adsManagementService = {
           RETURNING *
           `,
           [
-            publisherId !== undefined ? publisherId || null : null,
-            androidAppId !== undefined ? androidAppId || null : null,
-            iosAppId !== undefined ? iosAppId || null : null,
+            publisherId !== undefined ? publisherId || null : cur.admob_publisher_id,
+            androidAppId !== undefined ? androidAppId || null : cur.admob_android_app_id,
+            iosAppId !== undefined ? iosAppId || null : cur.admob_ios_app_id,
             JSON.stringify(nextMeta),
             admin?.id || null,
           ]

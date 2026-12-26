@@ -84,6 +84,29 @@ export const resolveAdDateRange = (
   return { range: "7d", startDate: shiftYmd(today, -6), endDate: today };
 };
 
+const GOOGLE_SAMPLE_ADMOB_ACCOUNT_PREFIX = "3940256099942544";
+
+export function classifyAdMobIdentifier(value) {
+  const clean = String(value || "").trim();
+  if (!clean) {
+    return {
+      configured: false,
+      mode: "not_configured",
+      isTestId: false,
+      isProductionId: false,
+      value: null,
+    };
+  }
+  const isTestId = clean.includes(GOOGLE_SAMPLE_ADMOB_ACCOUNT_PREFIX);
+  return {
+    configured: true,
+    mode: isTestId ? "test" : "production",
+    isTestId,
+    isProductionId: !isTestId,
+    value: clean,
+  };
+}
+
 export function getAdMobConnectionDiagnostics({
   envConfig = env,
   publisherIdOverride = "",
@@ -108,19 +131,34 @@ export function getAdMobConnectionDiagnostics({
     missingCredentials.push("ADMOB_PUBLISHER_ID");
   }
 
+  const androidAppId =
+    String(androidAppIdOverride || envConfig.ADMOB_ANDROID_APP_ID || "").trim() ||
+    null;
+  const iosAppId =
+    String(iosAppIdOverride || envConfig.ADMOB_IOS_APP_ID || "").trim() || null;
+
   return {
     configured: missingCredentials.length === 0,
     missingCredentials,
     publisherId: publisherId || null,
-    androidAppId:
-      String(androidAppIdOverride || envConfig.ADMOB_ANDROID_APP_ID || "").trim() ||
-      null,
-    iosAppId:
-      String(iosAppIdOverride || envConfig.ADMOB_IOS_APP_ID || "").trim() || null,
+    androidAppId,
+    iosAppId,
+    identifierModes: {
+      publisher: classifyAdMobIdentifier(publisherId),
+      androidApp: classifyAdMobIdentifier(androidAppId),
+      iosApp: classifyAdMobIdentifier(iosAppId),
+    },
+    iosSampleTestAppId: "ca-app-pub-3940256099942544~1458002511",
     appAdsTxtUrl:
       String(envConfig.APP_ADS_TXT_URL || "").trim() ||
       "https://shabadsetu.vercel.app/app-ads.txt",
     apiScopes: ADMOB_SCOPES,
+    consoleLinks: {
+      admobConsole: "https://apps.admob.com",
+      googleCloudCredentials: "https://console.cloud.google.com/apis/credentials",
+      admobApiLibrary:
+        "https://console.cloud.google.com/apis/library/admob.googleapis.com",
+    },
     disclaimer:
       "Estimated earnings are retrieved solely from Google AdMob Reporting API and are not finalized payouts. AdMob reports may experience latency up to 24 hours.",
   };
@@ -286,7 +324,109 @@ function parseNetworkReportChunks(rawChunks = []) {
 
 export const admobService = {
   resolveAdDateRange,
+  classifyAdMobIdentifier,
   getConnectionDiagnostics: getAdMobConnectionDiagnostics,
+
+  async testConnection({
+    publisherIdOverride = "",
+    androidAppIdOverride = "",
+    iosAppIdOverride = "",
+    envConfig = env,
+    admobClientOverride = null,
+  } = {}) {
+    const diagnostics = getAdMobConnectionDiagnostics({
+      envConfig,
+      publisherIdOverride,
+      androidAppIdOverride,
+      iosAppIdOverride,
+    });
+    const checkedAt = new Date().toISOString();
+
+    if (!diagnostics.configured && !admobClientOverride) {
+      return {
+        configured: false,
+        authenticated: false,
+        connectionStatus: "not_configured",
+        accountName: null,
+        currencyCode: null,
+        reportingTimeZone: null,
+        appsCount: 0,
+        apps: [],
+        missingCredentials: diagnostics.missingCredentials,
+        errorMessage:
+          "Google AdMob API OAuth2 credentials are not configured on the backend server.",
+        checkedAt,
+      };
+    }
+
+    try {
+      const admob = admobClientOverride || createAdMobClient(envConfig);
+      const parent = toAccountResourceName(diagnostics.publisherId);
+      let accountData = null;
+
+      if (admob.accounts?.get && parent) {
+        const acctRes = await admob.accounts.get({ name: parent });
+        accountData = acctRes?.data || null;
+      }
+
+      const appsState = await this.fetchAccountAppsStatus({
+        publisherIdOverride: diagnostics.publisherId || "",
+        envConfig,
+        admobClientOverride: admob,
+      });
+
+      if (appsState.connectionStatus === "error") {
+        return {
+          configured: true,
+          authenticated: false,
+          connectionStatus: "error",
+          accountName: accountData?.name || null,
+          currencyCode: accountData?.currencyCode || null,
+          reportingTimeZone: accountData?.reportingTimeZone || null,
+          appsCount: 0,
+          apps: [],
+          missingCredentials: [],
+          errorMessage:
+            appsState.errorMessage || "AdMob API authentication failed.",
+          checkedAt,
+        };
+      }
+
+      return {
+        configured: true,
+        authenticated: true,
+        connectionStatus: "connected",
+        accountName: accountData?.name || parent || null,
+        currencyCode: accountData?.currencyCode || null,
+        reportingTimeZone: accountData?.reportingTimeZone || null,
+        appsCount: appsState.apps?.length || 0,
+        apps: appsState.apps || [],
+        missingCredentials: [],
+        errorMessage: null,
+        checkedAt,
+      };
+    } catch (err) {
+      const safeError = String(
+        err?.response?.data?.error?.message ||
+          err?.message ||
+          "AdMob API connection test failed."
+      ).replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]");
+      logger.warn(`AdMob testConnection error: ${safeError}`);
+      return {
+        configured: true,
+        authenticated: false,
+        connectionStatus: "error",
+        accountName: null,
+        currencyCode: null,
+        reportingTimeZone: null,
+        appsCount: 0,
+        apps: [],
+        missingCredentials: [],
+        errorMessage: safeError,
+        checkedAt,
+      };
+    }
+  },
 
   async fetchNetworkReport({
     range = "7d",

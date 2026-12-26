@@ -65,6 +65,12 @@ describe("Ads Management Module, AdMob API & Remote Mobile Config", () => {
       await withTestServer(async (baseUrl) => {
         const res = await fetch(`${baseUrl}/api/v1/admin/ads/overview`);
         assert.equal(res.status, 401);
+
+        const resTestConn = await fetch(
+          `${baseUrl}/api/v1/admin/ads/settings/test-connection`,
+          { method: "POST" }
+        );
+        assert.equal(resTestConn.status, 401);
       });
     } finally {
       db.query = origQuery;
@@ -484,6 +490,94 @@ describe("Ads Management Module, AdMob API & Remote Mobile Config", () => {
     } finally {
       db.query = origQuery;
       pool.connect = origConnect;
+    }
+  });
+
+  test("7. AdMob Settings detects test vs production IDs, exposes detected codebase inventory, and tests real API connections safely", async () => {
+    assert.equal(
+      admobService.classifyAdMobIdentifier("ca-app-pub-1322817830606512~8447015275").mode,
+      "production"
+    );
+    assert.equal(
+      admobService.classifyAdMobIdentifier("ca-app-pub-3940256099942544~1458002511").mode,
+      "test"
+    );
+    assert.equal(
+      admobService.classifyAdMobIdentifier("").mode,
+      "not_configured"
+    );
+
+    const unconfiguredTest = await admobService.testConnection({
+      envConfig: {},
+      publisherIdOverride: "pub-1322817830606512",
+    });
+    assert.equal(unconfiguredTest.configured, false);
+    assert.equal(unconfiguredTest.authenticated, false);
+    assert.equal(unconfiguredTest.connectionStatus, "not_configured");
+    assert.ok(unconfiguredTest.missingCredentials.includes("ADMOB_CLIENT_ID"));
+
+    const okTest = await admobService.testConnection({
+      envConfig: {
+        ADMOB_CLIENT_ID: "cid",
+        ADMOB_CLIENT_SECRET: "csec",
+        ADMOB_REFRESH_TOKEN: "rtok",
+        ADMOB_PUBLISHER_ID: "pub-1322817830606512",
+      },
+      admobClientOverride: {
+        accounts: {
+          get: async ({ name }) => ({
+            data: {
+              name,
+              currencyCode: "INR",
+              reportingTimeZone: "Asia/Kolkata",
+            },
+          }),
+          apps: {
+            list: async () => ({
+              data: {
+                apps: [
+                  {
+                    name: "accounts/pub-1322817830606512/apps/8447015275",
+                    appId: "ca-app-pub-1322817830606512~8447015275",
+                    platform: "ANDROID",
+                    appApprovalState: "APPROVED",
+                    linkedAppInfo: { displayName: "ShabadSetu" },
+                  },
+                ],
+              },
+            }),
+          },
+        },
+      },
+    });
+    assert.equal(okTest.configured, true);
+    assert.equal(okTest.authenticated, true);
+    assert.equal(okTest.connectionStatus, "connected");
+    assert.equal(okTest.currencyCode, "INR");
+    assert.equal(okTest.appsCount, 1);
+
+    const origQuery = db.query.bind(db);
+    db.query = async () => {
+      throw Object.assign(new Error('relation "ad_configuration" does not exist'), {
+        code: "42P01",
+      });
+    };
+    try {
+      const settingsRes = await adsManagementService.getSettings();
+      assert.equal(
+        settingsRes.detectedProjectConfig.android.packageName,
+        "com.shabadsetumobile"
+      );
+      assert.equal(
+        settingsRes.detectedProjectConfig.android.appId,
+        "ca-app-pub-1322817830606512~8447015275"
+      );
+      assert.equal(
+        settingsRes.detectedProjectConfig.ios.configuredForProduction,
+        false
+      );
+    } finally {
+      db.query = origQuery;
     }
   });
 });

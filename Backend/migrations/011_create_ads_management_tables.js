@@ -138,7 +138,7 @@ export const up = (pgm) => {
       30,
       'pub-1322817830606512',
       'ca-app-pub-1322817830606512~8447015275',
-      'ca-app-pub-3940256099942544~1458002511',
+      NULL,
       '{"appAdsTxtUrl":"https://shabadsetu.vercel.app/app-ads.txt","umpConsentEnabled":true,"blockSpiritualInterruptions":true}'::jsonb,
       1
     )
