@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { showInterstitialAd } from '../ads/InterstitialAdManager';
 import { SpecialLiveStreamSection } from '../components/SpecialLiveStreamSection';
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -100,8 +100,8 @@ const GraphicMedallion = ({ source, size, radius, isDark }) => (
 );
 
 const EXPLORE_CARD_WIDTH = 164;
-const PROGRESS_RING_SIZE = 38;
-const PROGRESS_RING_STROKE = 3;
+const PROGRESS_RING_SIZE = 46;
+const PROGRESS_RING_STROKE = 3.5;
 const PROGRESS_RING_RADIUS = (PROGRESS_RING_SIZE - PROGRESS_RING_STROKE) / 2;
 const PROGRESS_RING_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RING_RADIUS;
 
@@ -1003,7 +1003,7 @@ export const HomeScreen = ({ navigation }) => {
           </View>
 
           {/* ============================================ */}
-          {/* 6. CONTINUE YOUR PAATH (Clean Editorial Resume Card) */}
+          {/* 6. CONTINUE YOUR PAATH (Golden Sanctuary Card in Light & Dark) */}
           {/* ============================================ */}
           <View style={styles.sectionBlock}>
             <SectionLabel
@@ -1016,25 +1016,65 @@ export const HomeScreen = ({ navigation }) => {
               onPress={openReading}
               style={({ pressed }) => [
                 styles.resumeFeatureCard,
+                !isDark && styles.resumeFeatureCardLight,
                 lightElevation,
                 {
                   backgroundColor: colors.surface,
                   borderColor: pressed
                     ? themeAccentGold
                     : isDark
-                    ? 'rgba(214, 179, 100, 0.30)'
-                    : colors.border,
-                  opacity: pressed ? 0.92 : 1,
+                    ? 'rgba(214, 179, 100, 0.48)'
+                    : 'rgba(158, 115, 48, 0.34)',
+                  opacity: pressed ? 0.9 : 1,
                 },
               ]}
             >
+              <Svg
+                pointerEvents="none"
+                width="100%"
+                height="100%"
+                style={StyleSheet.absoluteFill}
+              >
+                <Defs>
+                  <LinearGradient
+                    id="resumeGoldSweep"
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <Stop
+                      offset="0%"
+                      stopColor={isDark ? themeAccentGold : '#DFC58E'}
+                      stopOpacity={isDark ? 0.14 : 0.14}
+                    />
+                    <Stop
+                      offset="45%"
+                      stopColor={colors.surface}
+                      stopOpacity={0}
+                    />
+                    <Stop
+                      offset="100%"
+                      stopColor={themeAccentGold}
+                      stopOpacity={isDark ? 0.09 : 0.08}
+                    />
+                  </LinearGradient>
+                </Defs>
+                <Rect
+                  width="100%"
+                  height="100%"
+                  fill="url(#resumeGoldSweep)"
+                />
+              </Svg>
+
               <View
                 style={[
                   styles.resumeThumbWrap,
                   {
+                    borderWidth: isDark ? StyleSheet.hairlineWidth : 1,
                     borderColor: isDark
-                      ? 'rgba(214, 179, 100, 0.36)'
-                      : 'rgba(158, 115, 48, 0.34)',
+                      ? 'rgba(214, 179, 100, 0.34)'
+                      : 'rgba(158, 115, 48, 0.42)',
                   },
                 ]}
               >
@@ -1044,69 +1084,95 @@ export const HomeScreen = ({ navigation }) => {
                   style={styles.resumeThumb}
                   accessibilityLabel="Sri Guru Granth Sahib Ji"
                 />
+                {isDark ? (
+                  <Svg
+                    pointerEvents="none"
+                    width="100%"
+                    height="100%"
+                    style={StyleSheet.absoluteFill}
+                  >
+                    <Defs>
+                      <LinearGradient
+                        id="pothiFadeRight"
+                        x1="62%"
+                        y1="0%"
+                        x2="100%"
+                        y2="0%"
+                      >
+                        <Stop
+                          offset="0%"
+                          stopColor={colors.surface}
+                          stopOpacity={0}
+                        />
+                        <Stop
+                          offset="100%"
+                          stopColor={colors.surface}
+                          stopOpacity={0.92}
+                        />
+                      </LinearGradient>
+                    </Defs>
+                    <Rect
+                      width="100%"
+                      height="100%"
+                      fill="url(#pothiFadeRight)"
+                    />
+                  </Svg>
+                ) : null}
               </View>
 
               <View style={styles.resumeFeatureContent}>
-                <Text
-                  style={[
-                    styles.resumeKicker,
-                    { color: themeAccentGold },
-                  ]}
-                >
-                  {lastReading ? 'SAVED READING' : 'START SEHAJ PAATH'}
-                </Text>
-
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.88}
-                  style={[
-                    styles.resumeFeatureTitle,
-                    { color: colors.heading || colors.text },
-                  ]}
-                >
-                  {lastReading
-                    ? 'Continue where you left off'
-                    : 'Begin Sri Guru Granth Sahib Ji'}
-                </Text>
-
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.resumeSubtitle,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  {lastReading
-                    ? lastReading.title ||
-                      lastReading.baniTitle ||
-                      'Saved reading'
-                    : 'Ang 1 · Open Gurbani Reader'}
-                </Text>
-
-                <View style={styles.resumeProgressRow}>
-                  <View
+                <View style={styles.resumeTitleBlock}>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.86}
                     style={[
-                      styles.resumeProgressTrack,
-                      {
-                        backgroundColor: isDark
-                          ? 'rgba(255, 255, 255, 0.12)'
-                          : 'rgba(30, 70, 57, 0.10)',
-                      },
+                      styles.resumeFeatureTitle,
+                      { color: colors.heading || colors.text },
                     ]}
                   >
+                    {lastReading
+                      ? 'Continue where you left off'
+                      : 'Begin Sri Guru Granth Sahib Ji'}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.resumeSubtitle,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    {lastReading
+                      ? lastReading.title ||
+                        lastReading.baniTitle ||
+                        'Saved reading'
+                      : 'Ang 1 · Open Gurbani Reader'}
+                  </Text>
+                </View>
+
+                <View style={styles.resumeProgressRow}>
                     <View
                       style={[
-                        styles.resumeProgressFill,
+                        styles.resumeProgressTrack,
                         {
-                          width: `${paathProgressBarPct}%`,
                           backgroundColor: isDark
-                            ? themeAccentGold
-                            : colors.primary,
+                            ? 'rgba(255, 255, 255, 0.14)'
+                            : 'rgba(30, 70, 57, 0.10)',
                         },
                       ]}
-                    />
-                  </View>
+                    >
+                      <View
+                        style={[
+                          styles.resumeProgressFill,
+                          {
+                            width: `${paathProgressBarPct}%`,
+                            backgroundColor: isDark
+                              ? themeAccentGold
+                              : colors.primary,
+                          },
+                        ]}
+                      />
+                    </View>
                   <Text
                     style={[
                       styles.resumeProgressPctText,
@@ -1125,42 +1191,33 @@ export const HomeScreen = ({ navigation }) => {
                   styles.resumePlayBtn,
                   {
                     backgroundColor: isDark ? darkGold : colors.primary,
+                    borderWidth: isDark ? 0 : 1,
+                    borderColor: isDark
+                      ? 'transparent'
+                      : 'rgba(158, 115, 48, 0.48)',
                   },
                 ]}
               >
                 <IconPlay
-                  size={15}
-                  color={isDark ? colors.heroStart || '#06162E' : '#FFFFFF'}
+                  size={16}
+                  color={
+                    isDark
+                      ? colors.heroStart || '#06162E'
+                      : '#F2D68B'
+                  }
                 />
               </View>
             </Pressable>
           </View>
 
           {/* ============================================ */}
-          {/* 7. DISCOVER (Clean Structured Feature Rows) */}
+          {/* 7. DISCOVER (Gold-accented Dark Navy & Warm Ivory Cards) */}
           {/* ============================================ */}
           <View style={styles.sectionBlock}>
             <SectionLabel title="DISCOVER" colors={colors} isDark={isDark} />
             <View style={styles.discoverList}>
               {discoverItems.map(item => {
                 const ItemIcon = item.icon;
-                const isSimran = item.id === 'simran';
-                const iconContainerBg = isDark
-                  ? 'rgba(214, 179, 100, 0.10)'
-                  : isSimran
-                  ? colors.accentSoft
-                  : colors.primaryLight;
-                const iconContainerBorder = isDark
-                  ? 'rgba(214, 179, 100, 0.28)'
-                  : isSimran
-                  ? 'rgba(158, 115, 48, 0.26)'
-                  : 'rgba(30, 70, 57, 0.14)';
-                const iconStroke = isDark
-                  ? darkGold
-                  : isSimran
-                  ? colors.accent
-                  : colors.primary;
-
                 return (
                   <Pressable
                     key={item.id}
@@ -1168,28 +1225,124 @@ export const HomeScreen = ({ navigation }) => {
                     onPress={item.onPress}
                     style={({ pressed }) => [
                       styles.discoverRowCard,
+                      styles.discoverFeatureCard,
                       lightElevation,
                       {
                         backgroundColor: colors.surface,
                         borderColor: pressed
                           ? themeAccentGold
-                          : isDark
-                          ? 'rgba(214, 179, 100, 0.22)'
-                          : colors.border,
-                        opacity: pressed ? 0.92 : 1,
+                          : cardGoldBorder,
+                        opacity: pressed ? 0.88 : 1,
                       },
                     ]}
                   >
+                    {item.id === 'simran' ? (
+                      <View
+                        pointerEvents="none"
+                        style={styles.discoverBgArtWrap}
+                      >
+                        <Image
+                          source={sanctuaryImage}
+                          resizeMode="cover"
+                          style={[
+                            styles.discoverSanctuaryBg,
+                            { opacity: isDark ? 0.45 : 0.34 },
+                          ]}
+                        />
+                        <Svg
+                          width="100%"
+                          height="100%"
+                          style={StyleSheet.absoluteFill}
+                        >
+                          <Defs>
+                            <LinearGradient
+                              id="simranArtFade"
+                              x1="0%"
+                              y1="0%"
+                              x2="100%"
+                              y2="0%"
+                            >
+                              <Stop
+                                offset="0%"
+                                stopColor={colors.surface}
+                                stopOpacity={1}
+                              />
+                              <Stop
+                                offset="58%"
+                                stopColor={colors.surface}
+                                stopOpacity={isDark ? 0.72 : 0.82}
+                              />
+                              <Stop
+                                offset="100%"
+                                stopColor={colors.surface}
+                                stopOpacity={isDark ? 0.38 : 0.34}
+                              />
+                            </LinearGradient>
+                          </Defs>
+                          <Rect
+                            width="100%"
+                            height="100%"
+                            fill="url(#simranArtFade)"
+                          />
+                        </Svg>
+                      </View>
+                    ) : item.id === 'library' ? (
+                      <Svg
+                        pointerEvents="none"
+                        width={175}
+                        height="100%"
+                        style={styles.discoverBgArtWrap}
+                      >
+                        <Defs>
+                          <LinearGradient
+                            id="libraryWaveGrad"
+                            x1="0%"
+                            y1="50%"
+                            x2="100%"
+                            y2="100%"
+                          >
+                            <Stop
+                              offset="0%"
+                              stopColor={themeAccentGold}
+                              stopOpacity={0}
+                            />
+                            <Stop
+                              offset="100%"
+                              stopColor={themeAccentGold}
+                              stopOpacity={isDark ? 0.14 : 0.16}
+                            />
+                          </LinearGradient>
+                        </Defs>
+                        <Path
+                          d="M0,76 C55,70 110,48 175,8 L175,76 Z"
+                          fill="url(#libraryWaveGrad)"
+                        />
+                        {!isDark ? (
+                          <Path
+                            d="M42,76 C92,66 135,44 175,24 L175,76 Z"
+                            fill="rgba(30, 70, 57, 0.05)"
+                          />
+                        ) : null}
+                      </Svg>
+                    ) : null}
+
                     <View
                       style={[
                         styles.discoverIconBox,
                         {
-                          backgroundColor: iconContainerBg,
-                          borderColor: iconContainerBorder,
+                          backgroundColor: isDark
+                            ? 'rgba(255, 255, 255, 0.04)'
+                            : '#183D30',
+                          borderColor: isDark
+                            ? 'rgba(214, 179, 100, 0.28)'
+                            : 'rgba(158, 115, 48, 0.50)',
                         },
                       ]}
                     >
-                      <ItemIcon size={19} color={iconStroke} />
+                      <ItemIcon
+                        size={19}
+                        color={isDark ? darkGold : '#EDD085'}
+                      />
                     </View>
 
                     <View style={styles.flexOne}>
@@ -1226,10 +1379,12 @@ export const HomeScreen = ({ navigation }) => {
                             stroke={
                               isDark
                                 ? 'rgba(255, 255, 255, 0.14)'
-                                : 'rgba(30, 70, 57, 0.12)'
+                                : 'rgba(158, 115, 48, 0.18)'
                             }
                             strokeWidth={PROGRESS_RING_STROKE}
-                            fill="none"
+                            fill={
+                              isDark ? 'none' : 'rgba(158, 115, 48, 0.05)'
+                            }
                           />
                           <Circle
                             cx={PROGRESS_RING_SIZE / 2}
@@ -1253,7 +1408,7 @@ export const HomeScreen = ({ navigation }) => {
                                 ? colors.heading || colors.text
                                 : colors.primary,
                               fontSize:
-                                sehajDisplayPct.length >= 4 ? 8.5 : 9.5,
+                                sehajDisplayPct.length >= 4 ? 9.5 : 10.5,
                             },
                           ]}
                         >
@@ -1262,24 +1417,10 @@ export const HomeScreen = ({ navigation }) => {
                       </View>
                     ) : null}
 
-                    <View
-                      style={[
-                        styles.discoverChevronChip,
-                        {
-                          backgroundColor: isDark
-                            ? 'rgba(255, 255, 255, 0.05)'
-                            : colors.surface_2,
-                          borderColor: isDark
-                            ? 'rgba(255, 255, 255, 0.08)'
-                            : colors.border,
-                        },
-                      ]}
-                    >
-                      <IconChevronRight
-                        size={14}
-                        color={isDark ? darkGold : colors.primary}
-                      />
-                    </View>
+                    <IconChevronRight
+                      size={17}
+                      color={themeAccentGold}
+                    />
                   </Pressable>
                 );
               })}
@@ -1928,19 +2069,28 @@ const styles = StyleSheet.create({
 
   // 6. Continue Your Paath
   resumeFeatureCard: {
-    padding: 14,
+    minHeight: 86,
+    paddingVertical: SPACING.sm,
+    paddingRight: SPACING.md,
+    paddingLeft: SPACING.xs,
     borderWidth: 1,
     borderRadius: RADII.xl,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
+    gap: SPACING.sm,
+    overflow: 'hidden',
+  },
+
+  resumeFeatureCardLight: {
+    paddingLeft: SPACING.sm,
+    gap: SPACING.md,
   },
 
   resumeThumbWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
+    width: 78,
+    height: 66,
+    borderRadius: RADII.md,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
 
@@ -1951,14 +2101,11 @@ const styles = StyleSheet.create({
 
   resumeFeatureContent: {
     flex: 1,
+    gap: 8,
   },
 
-  resumeKicker: {
-    fontFamily: FONTS.uiSemiBold,
-    fontSize: 10,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-    marginBottom: 2,
+  resumeTitleBlock: {
+    gap: 1,
   },
 
   resumeFeatureTitle: {
@@ -1969,13 +2116,12 @@ const styles = StyleSheet.create({
   resumeProgressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 7,
+    gap: SPACING.sm,
   },
 
   resumeProgressTrack: {
     flex: 1,
-    height: 4.5,
+    height: 5,
     borderRadius: RADII.full,
     overflow: 'hidden',
   },
@@ -1988,36 +2134,57 @@ const styles = StyleSheet.create({
   resumeProgressPctText: {
     fontFamily: FONTS.uiSemiBold,
     fontSize: 11,
+    minWidth: 32,
+    textAlign: 'right',
   },
 
   resumePlayBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   resumeSubtitle: {
-    fontFamily: FONTS.gurbaniMedium || FONTS.uiRegular,
+    fontFamily: FONTS.uiRegular,
     fontSize: 12.5,
-    marginTop: 2,
+    marginTop: 3,
   },
 
   // 7. Discover
   discoverList: {
-    gap: 10,
+    gap: SPACING.sm,
   },
 
   discoverRowCard: {
-    minHeight: 70,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
+    minHeight: 68,
+    paddingHorizontal: SPACING.base,
+    paddingVertical: SPACING.md,
     borderWidth: 1,
     borderRadius: RADII.lg,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACING.md,
+  },
+
+  discoverFeatureCard: {
+    borderRadius: RADII.xl,
+    overflow: 'hidden',
+  },
+
+  discoverBgArtWrap: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 150,
+    overflow: 'hidden',
+  },
+
+  discoverSanctuaryBg: {
+    width: '100%',
+    height: '100%',
   },
 
   progressRingBox: {
@@ -2030,13 +2197,13 @@ const styles = StyleSheet.create({
   progressRingLabel: {
     position: 'absolute',
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 9.5,
+    fontSize: 10.5,
   },
 
   discoverIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: RADII.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2044,22 +2211,13 @@ const styles = StyleSheet.create({
 
   discoverTitle: {
     fontFamily: FONTS.uiSemiBold,
-    fontSize: 14.5,
+    fontSize: 14,
   },
 
   discoverSubtitle: {
     fontFamily: FONTS.uiRegular,
     fontSize: 12,
     marginTop: 2,
-  },
-
-  discoverChevronChip: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   // 8. More Spiritual Tools

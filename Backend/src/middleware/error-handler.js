@@ -18,17 +18,8 @@ export const errorHandler = (err, req, res, next) => {
     logger.debug(`[${req.method}] ${req.originalUrl} - ${err.message}`);
   }
 
-  const isProductionEnv =
-    String(env.NODE_ENV || "").toLowerCase() === "production" ||
-    Boolean(process.env.VERCEL);
-
-  // In production / serverless deployments, never expose internal 500 error details,
-  // while preserving explicit operational 502/503 AppError status messages.
-  if (
-    isProductionEnv &&
-    statusCode >= 500 &&
-    (!err?.isOperational || statusCode === 500)
-  ) {
+  // In production / serverless deployments, never expose internal 500 error details
+  if ((env.NODE_ENV === "production" || process.env.VERCEL) && statusCode >= 500) {
     message = "An internal server error occurred. Please try again later.";
     errors = [];
   }
