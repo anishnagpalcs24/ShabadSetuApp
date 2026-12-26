@@ -557,11 +557,19 @@ describe("Ads Management Module, AdMob API & Remote Mobile Config", () => {
     assert.equal(okTest.appsCount, 1);
 
     const origQuery = db.query.bind(db);
+    const origConnect = pool.connect.bind(pool);
+    const missingErr = Object.assign(new Error('relation "ad_configuration" does not exist'), {
+      code: "42P01",
+    });
     db.query = async () => {
-      throw Object.assign(new Error('relation "ad_configuration" does not exist'), {
-        code: "42P01",
-      });
+      throw missingErr;
     };
+    pool.connect = async () => ({
+      query: async () => {
+        throw missingErr;
+      },
+      release: () => {},
+    });
     try {
       const settingsRes = await adsManagementService.getSettings();
       assert.equal(
@@ -578,6 +586,94 @@ describe("Ads Management Module, AdMob API & Remote Mobile Config", () => {
       );
     } finally {
       db.query = origQuery;
+      pool.connect = origConnect;
+    }
+  });
+
+  test("8. Authenticated admin endpoints auto-initialize missing Ads Management schema on 42P01 using advisory lock and pgmigrations registration", async () => {
+    const origQuery = db.query.bind(db);
+    const origConnect = pool.connect.bind(pool);
+    let schemaReady = false;
+    let initTxCount = 0;
+    const executedSql = [];
+
+    db.query = async (sql) => {
+      if (!schemaReady) {
+        throw Object.assign(new Error('relation "ad_configuration" does not exist'), {
+          code: "42P01",
+        });
+      }
+      if (String(sql).includes("FROM ad_configuration")) {
+        return {
+          rows: [
+            {
+              id: 1,
+              global_ads_enabled: true,
+              maintenance_pause: false,
+              pause_reason: null,
+              max_interstitials_per_session: 3,
+              min_interstitial_interval_seconds: 120,
+              max_daily_impressions_per_user: 20,
+              app_open_cooldown_minutes: 30,
+              restricted_routes: ["Reader"],
+              allow_forced_rewarded: false,
+              admob_publisher_id: "pub-1322817830606512",
+              admob_android_app_id: "ca-app-pub-1322817830606512~8447015275",
+              admob_ios_app_id: null,
+              admob_settings: {
+                appAdsTxtUrl: "https://shabadsetu.vercel.app/app-ads.txt",
+              },
+              config_version: 1,
+              updated_at: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    };
+
+    pool.connect = async () => ({
+      query: async (sql, params) => {
+        const text = String(sql);
+        executedSql.push({ text, params });
+        if (text === "BEGIN") {
+          return { rows: [] };
+        }
+        if (text.includes("CREATE TABLE IF NOT EXISTS ad_placements")) {
+          initTxCount += 1;
+          return { rows: [] };
+        }
+        if (text.includes("to_regclass('public.pgmigrations')")) {
+          return { rows: [{ tbl: "pgmigrations" }] };
+        }
+        if (text === "COMMIT") {
+          schemaReady = true;
+          return { rows: [] };
+        }
+        return { rows: [] };
+      },
+      release: () => {},
+    });
+
+    try {
+      const settingsRes = await adsManagementService.getSettings();
+      assert.equal(initTxCount, 1);
+      assert.equal(settingsRes.migrationPending, undefined);
+      assert.equal(settingsRes.settings.admobPublisherId, "pub-1322817830606512");
+      assert.ok(
+        executedSql.some((q) => q.text.includes("pg_advisory_xact_lock(811011)"))
+      );
+      assert.ok(
+        executedSql.some(
+          (q) =>
+            q.text.includes("INSERT INTO pgmigrations") &&
+            Array.isArray(q.params) &&
+            q.params[0] === "011_create_ads_management_tables"
+        )
+      );
+    } finally {
+      db.query = origQuery;
+      pool.connect = origConnect;
     }
   });
 });

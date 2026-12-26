@@ -1,8 +1,10 @@
 import db, { withTransaction } from "../config/db.js";
 import env from "../config/env.js";
+import { ensureAdsSchemaReady } from "../db/adsManagementSchema.js";
 import { recordAdminAudit } from "../middleware/adminAuth.js";
 import admobService, { classifyAdMobIdentifier } from "./admob.service.js";
 import AppError from "../utils/app-error.js";
+import logger from "../utils/logger.js";
 
 const PLACEMENT_KEY_RE = /^[a-z][a-z0-9_]{2,63}$/;
 const ADMOB_UNIT_RE = /^ca-app-pub-\d{16}\/\d{10}$/;
@@ -337,6 +339,36 @@ const ensureTablesReadyError = (err) => {
   throw err;
 };
 
+/**
+ * Retries an authenticated admin Ads Management DB operation once after
+ * auto-initializing migration 011 tables when Postgres reports 42P01.
+ * If initialization fails (e.g. mocked test failures or read-only DB role),
+ * rethrows the original 42P01 error so callers keep their fallback/503 behavior.
+ */
+const withSchemaRetry = async (operation) => {
+  try {
+    return await operation();
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err;
+    }
+    let initialized = false;
+    try {
+      initialized = await ensureAdsSchemaReady({ withTransaction });
+    } catch (initErr) {
+      logger.warn(
+        "[AdsManagement] Schema auto-initialization failed:",
+        initErr?.message || initErr
+      );
+      throw err;
+    }
+    if (!initialized) {
+      throw err;
+    }
+    return await operation();
+  }
+};
+
 const csvCell = (val) => {
   let str = val === null || val === undefined ? "" : String(val);
   if (/^[=+\-@\t\r]/.test(str)) {
@@ -508,46 +540,48 @@ export const adsManagementService = {
     implementationStatus = "",
   } = {}) {
     try {
-      const conditions = [];
-      const params = [];
+      return await withSchemaRetry(async () => {
+        const conditions = [];
+        const params = [];
 
-      if (search) {
-        params.push(`%${String(search).trim()}%`);
-        conditions.push(
-          `(placement_key ILIKE $${params.length} OR name ILIKE $${params.length} OR screen_location ILIKE $${params.length})`
+        if (search) {
+          params.push(`%${String(search).trim()}%`);
+          conditions.push(
+            `(placement_key ILIKE $${params.length} OR name ILIKE $${params.length} OR screen_location ILIKE $${params.length})`
+          );
+        }
+        if (adFormat && adFormat !== "all") {
+          params.push(String(adFormat).trim());
+          conditions.push(`ad_format = $${params.length}`);
+        }
+        if (platform && platform !== "all") {
+          params.push(String(platform).trim());
+          conditions.push(`platform = $${params.length}`);
+        }
+        if (enabled === "true" || enabled === true || enabled === "false" || enabled === false) {
+          params.push(enabled === true || enabled === "true");
+          conditions.push(`enabled = $${params.length}`);
+        }
+        if (implementationStatus && implementationStatus !== "all") {
+          params.push(String(implementationStatus).trim());
+          conditions.push(`implementation_status = $${params.length}`);
+        }
+
+        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+        const { rows } = await db.query(
+          `
+          SELECT id, placement_key, name, screen_location, description, ad_format,
+                 android_ad_unit_id, ios_ad_unit_id, platform, environment_mode,
+                 enabled, implementation_status, settings, created_at, updated_at
+          FROM ad_placements
+          ${whereSql}
+          ORDER BY CASE implementation_status WHEN 'implemented' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END,
+                   name ASC
+          `,
+          params
         );
-      }
-      if (adFormat && adFormat !== "all") {
-        params.push(String(adFormat).trim());
-        conditions.push(`ad_format = $${params.length}`);
-      }
-      if (platform && platform !== "all") {
-        params.push(String(platform).trim());
-        conditions.push(`platform = $${params.length}`);
-      }
-      if (enabled === "true" || enabled === true || enabled === "false" || enabled === false) {
-        params.push(enabled === true || enabled === "true");
-        conditions.push(`enabled = $${params.length}`);
-      }
-      if (implementationStatus && implementationStatus !== "all") {
-        params.push(String(implementationStatus).trim());
-        conditions.push(`implementation_status = $${params.length}`);
-      }
-
-      const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-      const { rows } = await db.query(
-        `
-        SELECT id, placement_key, name, screen_location, description, ad_format,
-               android_ad_unit_id, ios_ad_unit_id, platform, environment_mode,
-               enabled, implementation_status, settings, created_at, updated_at
-        FROM ad_placements
-        ${whereSql}
-        ORDER BY CASE implementation_status WHEN 'implemented' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END,
-                 name ASC
-        `,
-        params
-      );
-      return rows;
+        return rows;
+      });
     } catch (err) {
       if (isMissingTableError(err)) {
         return buildFallbackPlacements({
@@ -649,60 +683,62 @@ export const adsManagementService = {
       payload.settings && typeof payload.settings === "object" ? payload.settings : {};
 
     try {
-      return await withTransaction(async (client) => {
-        const dup = await client.query(
-          `SELECT id FROM ad_placements WHERE placement_key = $1 LIMIT 1`,
-          [placementKey]
-        );
-        if (dup.rows[0]) {
-          throw new AppError(
-            `Placement key "${placementKey}" already exists.`,
-            409
+      return await withSchemaRetry(() =>
+        withTransaction(async (client) => {
+          const dup = await client.query(
+            `SELECT id FROM ad_placements WHERE placement_key = $1 LIMIT 1`,
+            [placementKey]
           );
-        }
+          if (dup.rows[0]) {
+            throw new AppError(
+              `Placement key "${placementKey}" already exists.`,
+              409
+            );
+          }
 
-        const insertRes = await client.query(
-          `
-          INSERT INTO ad_placements (
-            placement_key, name, screen_location, description, ad_format,
-            android_ad_unit_id, ios_ad_unit_id, platform, environment_mode,
-            enabled, implementation_status, settings, created_by, updated_by
-          )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $13)
-          RETURNING *
-          `,
-          [
-            placementKey,
-            name,
-            screenLocation,
-            description,
-            adFormat,
-            androidAdUnitId,
-            iosAdUnitId,
-            platform,
-            environmentMode,
-            enabled,
-            implementationStatus,
-            JSON.stringify(settings),
-            admin?.id || null,
-          ]
-        );
+          const insertRes = await client.query(
+            `
+            INSERT INTO ad_placements (
+              placement_key, name, screen_location, description, ad_format,
+              android_ad_unit_id, ios_ad_unit_id, platform, environment_mode,
+              enabled, implementation_status, settings, created_by, updated_by
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $13)
+            RETURNING *
+            `,
+            [
+              placementKey,
+              name,
+              screenLocation,
+              description,
+              adFormat,
+              androidAdUnitId,
+              iosAdUnitId,
+              platform,
+              environmentMode,
+              enabled,
+              implementationStatus,
+              JSON.stringify(settings),
+              admin?.id || null,
+            ]
+          );
 
-        const created = insertRes.rows[0];
-        await bumpConfigVersion(client, {
-          admin,
-          changeSummary: `Created ad placement ${placementKey}`,
-        });
-        await insertAuditRecord(client, {
-          admin,
-          action: "ads.placement_created",
-          targetType: "ad_placement",
-          targetId: created.id,
-          newState: created,
-          ipAddress,
-        });
-        return created;
-      });
+          const created = insertRes.rows[0];
+          await bumpConfigVersion(client, {
+            admin,
+            changeSummary: `Created ad placement ${placementKey}`,
+          });
+          await insertAuditRecord(client, {
+            admin,
+            action: "ads.placement_created",
+            targetType: "ad_placement",
+            targetId: created.id,
+            newState: created,
+            ipAddress,
+          });
+          return created;
+        })
+      );
     } catch (err) {
       if (err?.code === "23505") {
         throw new AppError(
@@ -720,7 +756,8 @@ export const adsManagementService = {
     }
 
     try {
-      return await withTransaction(async (client) => {
+      return await withSchemaRetry(() =>
+        withTransaction(async (client) => {
         const existingRes = await client.query(
           `SELECT * FROM ad_placements WHERE id = $1 LIMIT 1`,
           [id]
@@ -875,7 +912,8 @@ export const adsManagementService = {
           ipAddress,
         });
         return updated;
-      });
+        })
+      );
     } catch (err) {
       ensureTablesReadyError(err);
     }
@@ -887,30 +925,32 @@ export const adsManagementService = {
     }
 
     try {
-      return await withTransaction(async (client) => {
-        const res = await client.query(
-          `DELETE FROM ad_placements WHERE id = $1 RETURNING *`,
-          [id]
-        );
-        const deleted = res.rows[0];
-        if (!deleted) {
-          throw new AppError("Ad placement not found.", 404);
-        }
+      return await withSchemaRetry(() =>
+        withTransaction(async (client) => {
+          const res = await client.query(
+            `DELETE FROM ad_placements WHERE id = $1 RETURNING *`,
+            [id]
+          );
+          const deleted = res.rows[0];
+          if (!deleted) {
+            throw new AppError("Ad placement not found.", 404);
+          }
 
-        await bumpConfigVersion(client, {
-          admin,
-          changeSummary: `Deleted placement ${deleted.placement_key}`,
-        });
-        await insertAuditRecord(client, {
-          admin,
-          action: "ads.placement_deleted",
-          targetType: "ad_placement",
-          targetId: id,
-          previousState: deleted,
-          ipAddress,
-        });
-        return deleted;
-      });
+          await bumpConfigVersion(client, {
+            admin,
+            changeSummary: `Deleted placement ${deleted.placement_key}`,
+          });
+          await insertAuditRecord(client, {
+            admin,
+            action: "ads.placement_deleted",
+            targetType: "ad_placement",
+            targetId: id,
+            previousState: deleted,
+            ipAddress,
+          });
+          return deleted;
+        })
+      );
     } catch (err) {
       ensureTablesReadyError(err);
     }
@@ -921,33 +961,35 @@ export const adsManagementService = {
   // ============================================
   async getControls() {
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const placements = await this.listPlacements();
-      const { rows: history } = await db.query(
-        `
-        SELECT id, config_version, change_summary, changed_by_email, created_at
-        FROM ad_configuration_history
-        ORDER BY config_version DESC, created_at DESC
-        LIMIT 25
-        `
-      );
-      const { rows: auditLogs } = await db.query(
-        `
-        SELECT id, admin_email, admin_role, action, target_type, target_id, created_at
-        FROM ad_management_audit_logs
-        ORDER BY created_at DESC
-        LIMIT 50
-        `
-      );
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
+        );
+        const placements = await this.listPlacements();
+        const { rows: history } = await db.query(
+          `
+          SELECT id, config_version, change_summary, changed_by_email, created_at
+          FROM ad_configuration_history
+          ORDER BY config_version DESC, created_at DESC
+          LIMIT 25
+          `
+        );
+        const { rows: auditLogs } = await db.query(
+          `
+          SELECT id, admin_email, admin_role, action, target_type, target_id, created_at
+          FROM ad_management_audit_logs
+          ORDER BY created_at DESC
+          LIMIT 50
+          `
+        );
 
-      return {
-        config: mapConfigRow(cfgRes.rows[0]),
-        placements,
-        history,
-        auditLogs,
-      };
+        return {
+          config: mapConfigRow(cfgRes.rows[0]),
+          placements,
+          history,
+          auditLogs,
+        };
+      });
     } catch (err) {
       if (isMissingTableError(err)) {
         return {
@@ -971,7 +1013,8 @@ export const adsManagementService = {
     }
 
     try {
-      return await withTransaction(async (client) => {
+      return await withSchemaRetry(() =>
+        withTransaction(async (client) => {
         const curRes = await client.query(
           `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
         );
@@ -1123,7 +1166,8 @@ export const adsManagementService = {
         });
 
         return mapConfigRow(bumped);
-      });
+        })
+      );
     } catch (err) {
       ensureTablesReadyError(err);
     }
@@ -1231,60 +1275,62 @@ export const adsManagementService = {
     admobClientOverride = null,
   } = {}) {
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const cfg = mapConfigRow(cfgRes.rows[0]);
-      const placements = await this.listPlacements();
-      const { rows: syncRows } = await db.query(
-        `SELECT * FROM admob_sync_history ORDER BY created_at DESC LIMIT 10`
-      );
-      const lastSuccessSync =
-        syncRows.find((s) => s.status === "success") || null;
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
+        );
+        const cfg = mapConfigRow(cfgRes.rows[0]);
+        const placements = await this.listPlacements();
+        const { rows: syncRows } = await db.query(
+          `SELECT * FROM admob_sync_history ORDER BY created_at DESC LIMIT 10`
+        );
+        const lastSuccessSync =
+          syncRows.find((s) => s.status === "success") || null;
 
-      const report = await admobService.fetchNetworkReport({
-        range,
-        startDate,
-        endDate,
-        publisherIdOverride: cfg?.admobPublisherId || "",
-        admobClientOverride,
+        const report = await admobService.fetchNetworkReport({
+          range,
+          startDate,
+          endDate,
+          publisherIdOverride: cfg?.admobPublisherId || "",
+          admobClientOverride,
+        });
+
+        const byPlacement =
+          report.configured && Array.isArray(report.byAdUnit)
+            ? report.byAdUnit.map((u) => {
+                const matchedPlacement = placements.find(
+                  (p) =>
+                    p.android_ad_unit_id === u.adUnitId ||
+                    p.ios_ad_unit_id === u.adUnitId
+                );
+                return {
+                  ...u,
+                  placementName: matchedPlacement?.name || u.adUnitName,
+                  placementKey: matchedPlacement?.placement_key || null,
+                };
+              })
+            : [];
+
+        return {
+          config: cfg,
+          placementSummary: {
+            total: placements.length,
+            implemented: placements.filter(
+              (p) => p.implementation_status === "implemented"
+            ).length,
+            planned: placements.filter((p) => p.implementation_status === "planned")
+              .length,
+            enabled: placements.filter((p) => p.enabled).length,
+          },
+          lastSuccessfulSyncAt:
+            lastSuccessSync?.created_at || cfg?.admobSettings?.lastSyncedAt || null,
+          syncHistory: syncRows,
+          reporting: {
+            ...report,
+            byPlacement,
+          },
+        };
       });
-
-      const byPlacement =
-        report.configured && Array.isArray(report.byAdUnit)
-          ? report.byAdUnit.map((u) => {
-              const matchedPlacement = placements.find(
-                (p) =>
-                  p.android_ad_unit_id === u.adUnitId ||
-                  p.ios_ad_unit_id === u.adUnitId
-              );
-              return {
-                ...u,
-                placementName: matchedPlacement?.name || u.adUnitName,
-                placementKey: matchedPlacement?.placement_key || null,
-              };
-            })
-          : [];
-
-      return {
-        config: cfg,
-        placementSummary: {
-          total: placements.length,
-          implemented: placements.filter(
-            (p) => p.implementation_status === "implemented"
-          ).length,
-          planned: placements.filter((p) => p.implementation_status === "planned")
-            .length,
-          enabled: placements.filter((p) => p.enabled).length,
-        },
-        lastSuccessfulSyncAt:
-          lastSuccessSync?.created_at || cfg?.admobSettings?.lastSyncedAt || null,
-        syncHistory: syncRows,
-        reporting: {
-          ...report,
-          byPlacement,
-        },
-      };
     } catch (err) {
       if (isMissingTableError(err)) {
         const cfg = buildFallbackAdminConfig();
@@ -1325,70 +1371,72 @@ export const adsManagementService = {
     { admin = null, ipAddress = null } = {}
   ) {
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const cfg = mapConfigRow(cfgRes.rows[0]);
-      const report = await admobService.fetchNetworkReport({
-        range,
-        startDate,
-        endDate,
-        publisherIdOverride: cfg?.admobPublisherId || "",
-        admobClientOverride,
-      });
-
-      const syncStatus = !report.configured
-        ? "not_configured"
-        : report.connectionStatus === "connected"
-        ? "success"
-        : "failed";
-
-      const syncRes = await withTransaction(async (client) => {
-        const ins = await client.query(
-          `
-          INSERT INTO admob_sync_history (
-            sync_type, status, date_from, date_to, row_count, error_message, report_summary, triggered_by
-          )
-          VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
-          RETURNING *
-          `,
-          [
-            "network_report",
-            syncStatus,
-            report.dateRange?.startDate || null,
-            report.dateRange?.endDate || null,
-            Array.isArray(report.rows) ? report.rows.length : 0,
-            report.errorMessage || null,
-            JSON.stringify(report.metrics || {}),
-            admin?.id || null,
-          ]
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
         );
-
-        if (syncStatus === "success") {
-          await client.query(
-            `
-            UPDATE ad_configuration
-            SET admob_settings = COALESCE(admob_settings, '{}'::jsonb) || jsonb_build_object('lastSyncedAt', $1::text),
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = 1
-            `,
-            [new Date().toISOString()]
-          );
-        }
-
-        await insertAuditRecord(client, {
-          admin,
-          action: "ads.admob_sync_triggered",
-          targetType: "admob_sync",
-          targetId: String(ins.rows[0].id),
-          newState: { status: syncStatus, dateRange: report.dateRange },
-          ipAddress,
+        const cfg = mapConfigRow(cfgRes.rows[0]);
+        const report = await admobService.fetchNetworkReport({
+          range,
+          startDate,
+          endDate,
+          publisherIdOverride: cfg?.admobPublisherId || "",
+          admobClientOverride,
         });
 
-        return ins.rows[0];
-      });
+        const syncStatus = !report.configured
+          ? "not_configured"
+          : report.connectionStatus === "connected"
+          ? "success"
+          : "failed";
 
-      return { syncRecord: syncRes, report };
+        const syncRes = await withTransaction(async (client) => {
+          const ins = await client.query(
+            `
+            INSERT INTO admob_sync_history (
+              sync_type, status, date_from, date_to, row_count, error_message, report_summary, triggered_by
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+            RETURNING *
+            `,
+            [
+              "network_report",
+              syncStatus,
+              report.dateRange?.startDate || null,
+              report.dateRange?.endDate || null,
+              Array.isArray(report.rows) ? report.rows.length : 0,
+              report.errorMessage || null,
+              JSON.stringify(report.metrics || {}),
+              admin?.id || null,
+            ]
+          );
+
+          if (syncStatus === "success") {
+            await client.query(
+              `
+              UPDATE ad_configuration
+              SET admob_settings = COALESCE(admob_settings, '{}'::jsonb) || jsonb_build_object('lastSyncedAt', $1::text),
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = 1
+              `,
+              [new Date().toISOString()]
+            );
+          }
+
+          await insertAuditRecord(client, {
+            admin,
+            action: "ads.admob_sync_triggered",
+            targetType: "admob_sync",
+            targetId: String(ins.rows[0].id),
+            newState: { status: syncStatus, dateRange: report.dateRange },
+            ipAddress,
+          });
+
+          return ins.rows[0];
+        });
+
+        return { syncRecord: syncRes, report };
+      });
     } catch (err) {
       ensureTablesReadyError(err);
     }
@@ -1406,21 +1454,23 @@ export const adsManagementService = {
     admobClientOverride = null,
   } = {}) {
     try {
-      const cfgRes = await db.query(
-        `SELECT admob_publisher_id FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const pubId = cfgRes.rows[0]?.admob_publisher_id || "";
-      return admobService.fetchNetworkReport({
-        range,
-        startDate,
-        endDate,
-        appId,
-        platform,
-        format,
-        adUnitId,
-        country,
-        publisherIdOverride: pubId,
-        admobClientOverride,
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT admob_publisher_id FROM ad_configuration WHERE id = 1 LIMIT 1`
+        );
+        const pubId = cfgRes.rows[0]?.admob_publisher_id || "";
+        return admobService.fetchNetworkReport({
+          range,
+          startDate,
+          endDate,
+          appId,
+          platform,
+          format,
+          adUnitId,
+          country,
+          publisherIdOverride: pubId,
+          admobClientOverride,
+        });
       });
     } catch (err) {
       if (isMissingTableError(err)) {
@@ -1490,31 +1540,33 @@ export const adsManagementService = {
   // ============================================
   async getSettings() {
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const cfg = mapConfigRow(cfgRes.rows[0]);
-      const { rows: syncHistory } = await db.query(
-        `SELECT * FROM admob_sync_history ORDER BY created_at DESC LIMIT 15`
-      );
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
+        );
+        const cfg = mapConfigRow(cfgRes.rows[0]);
+        const { rows: syncHistory } = await db.query(
+          `SELECT * FROM admob_sync_history ORDER BY created_at DESC LIMIT 15`
+        );
 
-      const settingsObj = cfg || buildFallbackAdminConfig();
-      const diagnostics = admobService.getConnectionDiagnostics({
-        publisherIdOverride: settingsObj.admobPublisherId || "",
-        androidAppIdOverride: settingsObj.admobAndroidAppId || "",
-        iosAppIdOverride: settingsObj.admobIosAppId || "",
+        const settingsObj = cfg || buildFallbackAdminConfig();
+        const diagnostics = admobService.getConnectionDiagnostics({
+          publisherIdOverride: settingsObj.admobPublisherId || "",
+          androidAppIdOverride: settingsObj.admobAndroidAppId || "",
+          iosAppIdOverride: settingsObj.admobIosAppId || "",
+        });
+
+        return {
+          settings: settingsObj,
+          diagnostics,
+          detectedProjectConfig: buildDetectedProjectConfig(),
+          syncHistory,
+          lastSuccessfulSyncAt:
+            syncHistory.find((s) => s.status === "success")?.created_at ||
+            settingsObj.admobSettings?.lastSyncedAt ||
+            null,
+        };
       });
-
-      return {
-        settings: settingsObj,
-        diagnostics,
-        detectedProjectConfig: buildDetectedProjectConfig(),
-        syncHistory,
-        lastSuccessfulSyncAt:
-          syncHistory.find((s) => s.status === "success")?.created_at ||
-          settingsObj.admobSettings?.lastSyncedAt ||
-          null,
-      };
     } catch (err) {
       if (isMissingTableError(err)) {
         const cfg = buildFallbackAdminConfig();
@@ -1543,8 +1595,8 @@ export const adsManagementService = {
     let cfg = null;
     let tablesReady = true;
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
+      const cfgRes = await withSchemaRetry(() =>
+        db.query(`SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`)
       );
       cfg = mapConfigRow(cfgRes.rows[0]);
     } catch (err) {
@@ -1666,7 +1718,8 @@ export const adsManagementService = {
     }
 
     try {
-      return await withTransaction(async (client) => {
+      return await withSchemaRetry(() =>
+        withTransaction(async (client) => {
         const curRes = await client.query(
           `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
         );
@@ -1724,7 +1777,8 @@ export const adsManagementService = {
         });
 
         return mapConfigRow(updRes.rows[0]);
-      });
+        })
+      );
     } catch (err) {
       ensureTablesReadyError(err);
     }
@@ -1735,45 +1789,47 @@ export const adsManagementService = {
     fetchImpl = fetch,
   } = {}) {
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const cfg = mapConfigRow(cfgRes.rows[0]);
-      const appsState = await admobService.fetchAccountAppsStatus({
-        publisherIdOverride: cfg?.admobPublisherId || "",
-        admobClientOverride,
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
+        );
+        const cfg = mapConfigRow(cfgRes.rows[0]);
+        const appsState = await admobService.fetchAccountAppsStatus({
+          publisherIdOverride: cfg?.admobPublisherId || "",
+          admobClientOverride,
+        });
+
+        const appAdsUrl =
+          cfg?.admobSettings?.appAdsTxtUrl ||
+          env.APP_ADS_TXT_URL ||
+          "https://shabadsetu.vercel.app/app-ads.txt";
+
+        const cachedAppAds = cfg?.admobSettings?.lastAppAdsVerification || null;
+        const appAdsResult =
+          cachedAppAds ||
+          (await admobService.verifyAppAdsTxt({
+            appAdsUrl,
+            publisherId: cfg?.admobPublisherId || env.ADMOB_PUBLISHER_ID || "",
+            fetchImpl,
+          }));
+
+        return {
+          publisherId: cfg?.admobPublisherId || env.ADMOB_PUBLISHER_ID || null,
+          androidAppId: cfg?.admobAndroidAppId || env.ADMOB_ANDROID_APP_ID || null,
+          iosAppId: cfg?.admobIosAppId || env.ADMOB_IOS_APP_ID || null,
+          admobApiApps: appsState,
+          appAdsTxt: appAdsResult,
+          consentAndPolicy: {
+            umpConsentConfiguredInApp: true,
+            emulatorTestAdGuardEnabled: true,
+            spiritualScreensProtected: (cfg?.restrictedRoutes || DEFAULT_RESTRICTED_ROUTES).length,
+            forcedRewardedBlocked: true,
+          },
+          admobConsoleUrl: "https://apps.admob.com",
+          lastVerifiedAt:
+            appAdsResult?.checkedAt || cfg?.admobSettings?.lastComplianceCheckedAt || null,
+        };
       });
-
-      const appAdsUrl =
-        cfg?.admobSettings?.appAdsTxtUrl ||
-        env.APP_ADS_TXT_URL ||
-        "https://shabadsetu.vercel.app/app-ads.txt";
-
-      const cachedAppAds = cfg?.admobSettings?.lastAppAdsVerification || null;
-      const appAdsResult =
-        cachedAppAds ||
-        (await admobService.verifyAppAdsTxt({
-          appAdsUrl,
-          publisherId: cfg?.admobPublisherId || env.ADMOB_PUBLISHER_ID || "",
-          fetchImpl,
-        }));
-
-      return {
-        publisherId: cfg?.admobPublisherId || env.ADMOB_PUBLISHER_ID || null,
-        androidAppId: cfg?.admobAndroidAppId || env.ADMOB_ANDROID_APP_ID || null,
-        iosAppId: cfg?.admobIosAppId || env.ADMOB_IOS_APP_ID || null,
-        admobApiApps: appsState,
-        appAdsTxt: appAdsResult,
-        consentAndPolicy: {
-          umpConsentConfiguredInApp: true,
-          emulatorTestAdGuardEnabled: true,
-          spiritualScreensProtected: (cfg?.restrictedRoutes || DEFAULT_RESTRICTED_ROUTES).length,
-          forcedRewardedBlocked: true,
-        },
-        admobConsoleUrl: "https://apps.admob.com",
-        lastVerifiedAt:
-          appAdsResult?.checkedAt || cfg?.admobSettings?.lastComplianceCheckedAt || null,
-      };
     } catch (err) {
       if (isMissingTableError(err)) {
         const cfg = buildFallbackAdminConfig();
@@ -1815,70 +1871,72 @@ export const adsManagementService = {
     { admin = null, ipAddress = null } = {}
   ) {
     try {
-      const cfgRes = await db.query(
-        `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
-      );
-      const cfg = mapConfigRow(cfgRes.rows[0]);
-      const appAdsUrl =
-        cfg?.admobSettings?.appAdsTxtUrl ||
-        env.APP_ADS_TXT_URL ||
-        "https://shabadsetu.vercel.app/app-ads.txt";
-
-      const appAdsResult = await admobService.verifyAppAdsTxt({
-        appAdsUrl,
-        publisherId: cfg?.admobPublisherId || env.ADMOB_PUBLISHER_ID || "",
-        fetchImpl,
-      });
-
-      const appsState = await admobService.fetchAccountAppsStatus({
-        publisherIdOverride: cfg?.admobPublisherId || "",
-        admobClientOverride,
-      });
-
-      const checkedAt = new Date().toISOString();
-
-      await withTransaction(async (client) => {
-        await client.query(
-          `
-          UPDATE ad_configuration
-          SET admob_settings = COALESCE(admob_settings, '{}'::jsonb) || jsonb_build_object(
-            'lastComplianceCheckedAt', $1::text,
-            'lastAppAdsVerification', $2::jsonb
-          ),
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = 1
-          `,
-          [checkedAt, JSON.stringify(appAdsResult)]
+      return await withSchemaRetry(async () => {
+        const cfgRes = await db.query(
+          `SELECT * FROM ad_configuration WHERE id = 1 LIMIT 1`
         );
+        const cfg = mapConfigRow(cfgRes.rows[0]);
+        const appAdsUrl =
+          cfg?.admobSettings?.appAdsTxtUrl ||
+          env.APP_ADS_TXT_URL ||
+          "https://shabadsetu.vercel.app/app-ads.txt";
 
-        await client.query(
-          `
-          INSERT INTO admob_sync_history (
-            sync_type, status, row_count, error_message, report_summary, triggered_by
-          )
-          VALUES ($1, $2, $3, $4, $5::jsonb, $6)
-          `,
-          [
-            "compliance_check",
-            appAdsResult.verified ? "success" : "failed",
-            appsState.apps?.length || 0,
-            appAdsResult.error || null,
-            JSON.stringify({ appAdsTxt: appAdsResult, appsCount: appsState.apps?.length || 0 }),
-            admin?.id || null,
-          ]
-        );
-
-        await insertAuditRecord(client, {
-          admin,
-          action: "ads.compliance_verified",
-          targetType: "compliance",
-          targetId: appAdsUrl,
-          newState: { verified: appAdsResult.verified, status: appAdsResult.status },
-          ipAddress,
+        const appAdsResult = await admobService.verifyAppAdsTxt({
+          appAdsUrl,
+          publisherId: cfg?.admobPublisherId || env.ADMOB_PUBLISHER_ID || "",
+          fetchImpl,
         });
-      });
 
-      return this.getComplianceOverview({ admobClientOverride, fetchImpl });
+        const appsState = await admobService.fetchAccountAppsStatus({
+          publisherIdOverride: cfg?.admobPublisherId || "",
+          admobClientOverride,
+        });
+
+        const checkedAt = new Date().toISOString();
+
+        await withTransaction(async (client) => {
+          await client.query(
+            `
+            UPDATE ad_configuration
+            SET admob_settings = COALESCE(admob_settings, '{}'::jsonb) || jsonb_build_object(
+              'lastComplianceCheckedAt', $1::text,
+              'lastAppAdsVerification', $2::jsonb
+            ),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            `,
+            [checkedAt, JSON.stringify(appAdsResult)]
+          );
+
+          await client.query(
+            `
+            INSERT INTO admob_sync_history (
+              sync_type, status, row_count, error_message, report_summary, triggered_by
+            )
+            VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+            `,
+            [
+              "compliance_check",
+              appAdsResult.verified ? "success" : "failed",
+              appsState.apps?.length || 0,
+              appAdsResult.error || null,
+              JSON.stringify({ appAdsTxt: appAdsResult, appsCount: appsState.apps?.length || 0 }),
+              admin?.id || null,
+            ]
+          );
+
+          await insertAuditRecord(client, {
+            admin,
+            action: "ads.compliance_verified",
+            targetType: "compliance",
+            targetId: appAdsUrl,
+            newState: { verified: appAdsResult.verified, status: appAdsResult.status },
+            ipAddress,
+          });
+        });
+
+        return this.getComplianceOverview({ admobClientOverride, fetchImpl });
+      });
     } catch (err) {
       ensureTablesReadyError(err);
     }
