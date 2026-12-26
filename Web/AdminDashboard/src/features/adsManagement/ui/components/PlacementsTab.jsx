@@ -1,14 +1,12 @@
 import { useMemo, useState } from "react";
-import { Edit3, Eye, Plus, Power, Search, Trash2 } from "lucide-react";
+import { Edit3, Plus, Search, Trash2 } from "lucide-react";
 import DataTable from "../../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../../shared/components/StatusBadge.jsx";
 import ModalDialog from "../../../../shared/components/ModalDialog.jsx";
 import ConfirmDialog from "../../../../shared/components/ConfirmDialog.jsx";
-import SideDrawer from "../../../../shared/components/SideDrawer.jsx";
-import { formatDateTime } from "../../../../shared/utils/formatters.js";
 
 const FORMAT_LABELS = {
-  adaptive_banner: "Adaptive Banner",
+  adaptive_banner: "Banner",
   native: "Native",
   interstitial: "Interstitial",
   rewarded: "Rewarded",
@@ -44,8 +42,6 @@ export function PlacementsTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
-
-  const [inspectItem, setInspectItem] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const filtered = useMemo(() => {
@@ -125,36 +121,17 @@ export function PlacementsTab({
     },
     {
       key: "ad_format",
-      header: "Format",
-      sortable: true,
-      render: (r) => FORMAT_LABELS[r.ad_format] || r.ad_format,
-    },
-    {
-      key: "implementation_status",
-      header: "App Status",
+      header: "Format & Status",
       sortable: true,
       render: (r) => (
-        <StatusBadge
-          status={r.implementation_status}
-          label={
-            r.implementation_status === "implemented"
-              ? "In Mobile App"
-              : r.implementation_status === "planned"
-              ? "Planned / Unimplemented"
-              : "Deprecated"
-          }
-        />
-      ),
-    },
-    {
-      key: "platform",
-      header: "Platform & Mode",
-      sortable: true,
-      render: (r) => (
-        <div className="row" style={{ gap: 6 }}>
-          <span style={{ textTransform: "uppercase", fontSize: 11.5, fontWeight: 600 }}>
-            {r.platform}
+        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12.5, fontWeight: 500 }}>
+            {FORMAT_LABELS[r.ad_format] || r.ad_format}
           </span>
+          <StatusBadge
+            status={r.implementation_status}
+            label={r.implementation_status === "implemented" ? "Live in App" : "Planned"}
+          />
           <StatusBadge status={r.environment_mode} />
         </div>
       ),
@@ -163,21 +140,25 @@ export function PlacementsTab({
       key: "android_ad_unit_id",
       header: "Ad Unit ID",
       render: (r) => (
-        <div style={{ fontSize: 11.5, fontFamily: "monospace" }}>
-          {r.android_ad_unit_id || r.ios_ad_unit_id || "— (Not assigned)"}
-        </div>
+        <span style={{ fontSize: 12, fontFamily: "monospace", color: "var(--text-secondary)" }}>
+          {r.android_ad_unit_id || r.ios_ad_unit_id || "—"}
+        </span>
       ),
     },
     {
       key: "enabled",
-      header: "State",
+      header: "Delivery",
       sortable: true,
       sortValue: (r) => (r.enabled ? 1 : 0),
       render: (r) => (
-        <StatusBadge
-          status={r.enabled ? "active" : "disabled"}
-          label={r.enabled ? "Enabled" : "Disabled"}
-        />
+        <button
+          type="button"
+          className={`btn btn-sm ${r.enabled ? "btn-primary" : "btn-secondary"}`}
+          disabled={busy}
+          onClick={() => onUpdate(r.id, { enabled: !r.enabled })}
+        >
+          {r.enabled ? "On" : "Off"}
+        </button>
       ),
     },
     {
@@ -185,23 +166,6 @@ export function PlacementsTab({
       header: "Actions",
       render: (r) => (
         <div className="row" style={{ gap: 6 }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onUpdate(r.id, { enabled: !r.enabled })}
-            disabled={busy}
-            title={r.enabled ? "Disable placement" : "Enable placement"}
-          >
-            <Power size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setInspectItem(r)}
-            title="View details"
-          >
-            <Eye size={13} />
-          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -232,7 +196,7 @@ export function PlacementsTab({
             <input
               type="search"
               className="input"
-              placeholder="Search placements by key, name, screen, or AdMob Unit ID..."
+              placeholder="Search placement name, key, or Ad Unit ID..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -254,13 +218,13 @@ export function PlacementsTab({
 
           <select
             className="select"
-            aria-label="Filter by mobile implementation status"
+            aria-label="Filter by app status"
             value={implFilter}
             onChange={(e) => setImplFilter(e.target.value)}
           >
-            <option value="all">All App States</option>
-            <option value="implemented">In Mobile App</option>
-            <option value="planned">Planned / Unimplemented</option>
+            <option value="all">All Statuses</option>
+            <option value="implemented">Live in App</option>
+            <option value="planned">Planned</option>
           </select>
 
           <button type="button" className="btn btn-primary" onClick={openCreateModal}>
@@ -353,17 +317,6 @@ export function PlacementsTab({
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="pl-desc">Description</label>
-            <textarea
-              id="pl-desc"
-              className="textarea"
-              rows={2}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-            />
-          </div>
-
           <div className="grid-2">
             <div className="field">
               <label htmlFor="pl-android">Android Ad Unit ID</label>
@@ -376,7 +329,7 @@ export function PlacementsTab({
               />
             </div>
             <div className="field">
-              <label htmlFor="pl-ios">iOS Ad Unit ID</label>
+              <label htmlFor="pl-ios">iOS Ad Unit ID (Optional)</label>
               <input
                 id="pl-ios"
                 className="input"
@@ -398,11 +351,11 @@ export function PlacementsTab({
               >
                 <option value="android">Android</option>
                 <option value="ios">iOS</option>
-                <option value="both">Both (Android + iOS)</option>
+                <option value="both">Both</option>
               </select>
             </div>
             <div className="field">
-              <label htmlFor="pl-mode">Environment</label>
+              <label htmlFor="pl-mode">Mode</label>
               <select
                 id="pl-mode"
                 className="select"
@@ -414,18 +367,28 @@ export function PlacementsTab({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="pl-impl">Mobile Code Status</label>
+              <label htmlFor="pl-impl">App Status</label>
               <select
                 id="pl-impl"
                 className="select"
                 value={form.implementationStatus}
                 onChange={(e) => setForm({ ...form, implementationStatus: e.target.value })}
               >
-                <option value="implemented">Implemented in App</option>
-                <option value="planned">Planned / Unimplemented</option>
+                <option value="implemented">Live in App</option>
+                <option value="planned">Planned</option>
                 <option value="deprecated">Deprecated</option>
               </select>
             </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pl-desc">Description</label>
+            <input
+              id="pl-desc"
+              className="input"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
           </div>
 
           <label className="row" style={{ gap: 8, cursor: "pointer" }}>
@@ -441,40 +404,6 @@ export function PlacementsTab({
         </form>
       </ModalDialog>
 
-      <SideDrawer
-        open={Boolean(inspectItem)}
-        onClose={() => setInspectItem(null)}
-        title={inspectItem?.name || "Placement Details"}
-        subtitle={inspectItem?.placement_key || ""}
-      >
-        {inspectItem ? (
-          <div className="stack" style={{ gap: 12 }}>
-            <div className="row" style={{ gap: 8 }}>
-              <StatusBadge status={inspectItem.implementation_status} />
-              <StatusBadge
-                status={inspectItem.enabled ? "active" : "disabled"}
-                label={inspectItem.enabled ? "Enabled" : "Disabled"}
-              />
-              <StatusBadge status={inspectItem.environment_mode} />
-            </div>
-            <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)" }}>
-              {inspectItem.description || "No description provided."}
-            </p>
-            <div className="card">
-              <div className="stack" style={{ gap: 6, fontSize: 13 }}>
-                <div><strong>Screen / Location:</strong> {inspectItem.screen_location}</div>
-                <div><strong>Format:</strong> {FORMAT_LABELS[inspectItem.ad_format] || inspectItem.ad_format}</div>
-                <div><strong>Platform:</strong> {inspectItem.platform}</div>
-                <div><strong>Android Unit ID:</strong> <code>{inspectItem.android_ad_unit_id || "—"}</code></div>
-                <div><strong>iOS Unit ID:</strong> <code>{inspectItem.ios_ad_unit_id || "—"}</code></div>
-                <div><strong>Created:</strong> {formatDateTime(inspectItem.created_at)}</div>
-                <div><strong>Last Modified:</strong> {formatDateTime(inspectItem.updated_at)}</div>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </SideDrawer>
-
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Ad Placement"
@@ -482,7 +411,7 @@ export function PlacementsTab({
         confirmVariant="danger"
         requirePhrase="DELETE"
         busy={busy}
-        message={`Are you sure you want to delete "${deleteTarget?.name || ""}" (${deleteTarget?.placement_key || ""})? Mobile devices will no longer receive remote configuration for this placement key.`}
+        message={`Delete "${deleteTarget?.name || ""}" (${deleteTarget?.placement_key || ""})? Mobile apps will stop loading this placement.`}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={async () => {
           await onDelete(deleteTarget.id);

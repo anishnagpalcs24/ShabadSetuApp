@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PauseCircle, ShieldAlert, Sliders } from "lucide-react";
+import { PauseCircle, Save, ShieldCheck, Sliders } from "lucide-react";
 import DataTable from "../../../../shared/components/DataTable.jsx";
 import StatusBadge from "../../../../shared/components/StatusBadge.jsx";
 import { formatDateTime } from "../../../../shared/utils/formatters.js";
@@ -9,10 +9,8 @@ export function ControlsTab({
   loading,
   busy,
   onSaveControls,
-  onTogglePlacement,
 }) {
   const cfg = controlsData?.config;
-  const placements = controlsData?.placements || [];
   const history = controlsData?.history || [];
   const auditLogs = controlsData?.auditLogs || [];
 
@@ -24,6 +22,8 @@ export function ControlsTab({
   const [maxDailyImpressionsPerUser, setMaxDailyImpressionsPerUser] = useState(20);
   const [appOpenCooldownMinutes, setAppOpenCooldownMinutes] = useState(30);
   const [restrictedRoutesText, setRestrictedRoutesText] = useState("");
+  const [editingRoutes, setEditingRoutes] = useState(false);
+  const [logView, setLogView] = useState("history");
 
   useEffect(() => {
     if (!cfg) return;
@@ -66,14 +66,19 @@ export function ControlsTab({
     );
   }
 
+  const routeTags = restrictedRoutesText
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   return (
     <form className="stack" style={{ gap: 16 }} onSubmit={handleSave}>
       <div className="grid-2">
-        <div className="card stack" style={{ gap: 12 }}>
+        <div className="card stack" style={{ gap: 14 }}>
           <div className="card-title-row">
             <h3 className="card-title">
-              <PauseCircle size={16} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
-              Global Delivery Controls
+              <PauseCircle size={15} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
+              Global Delivery & Spiritual Safeguards
             </h3>
             <StatusBadge
               status={
@@ -94,11 +99,9 @@ export function ControlsTab({
               onChange={(e) => setGlobalAdsEnabled(e.target.checked)}
             />
             <div>
-              <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                Enable All Mobile Advertisements
-              </div>
+              <div style={{ fontWeight: 600, fontSize: 13.5 }}>Enable Mobile Ads</div>
               <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                Turning this off immediately stops banners, interstitials, and app-open ads in ShabadSetu Mobile.
+                Master switch controlling banners, interstitials, and app-open ads.
               </div>
             </div>
           </label>
@@ -110,45 +113,84 @@ export function ControlsTab({
               onChange={(e) => setMaintenancePause(e.target.checked)}
             />
             <div>
-              <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                Temporary Maintenance / Gurpurab Ad Pause
-              </div>
+              <div style={{ fontWeight: 600, fontSize: 13.5 }}>Temporary Ad Pause</div>
               <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                Temporarily silences all ads without changing individual placement toggles.
+                Pause ads temporarily (e.g., Gurpurab) without altering individual placements.
               </div>
             </div>
           </label>
 
-          <div className="field">
-            <label htmlFor="ctrl-pause-reason">Pause Note (Optional Internal Label)</label>
-            <input
-              id="ctrl-pause-reason"
-              className="input"
-              value={pauseReason}
-              placeholder="e.g. Gurpurab Samagam pause"
-              onChange={(e) => setPauseReason(e.target.value)}
-            />
-          </div>
+          {maintenancePause ? (
+            <div className="field">
+              <label htmlFor="ctrl-pause-reason">Pause Note</label>
+              <input
+                id="ctrl-pause-reason"
+                className="input"
+                value={pauseReason}
+                placeholder="e.g. Gurpurab Samagam pause"
+                onChange={(e) => setPauseReason(e.target.value)}
+              />
+            </div>
+          ) : null}
 
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid var(--border)",
-              background: "var(--bg-warm)",
-              fontSize: 12.5,
-            }}
-          >
-            <strong>Spiritual Policy Guardrail:</strong> Forced rewarded ads are permanently disabled (<code>allowForcedRewarded = false</code>) and cannot interrupt Gurbani reading, Audio Paath, or Live Kirtan.
+          <div className="stack" style={{ gap: 8 }}>
+            <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+                <ShieldCheck size={14} style={{ verticalAlign: "text-bottom", marginRight: 5 }} />
+                Protected Spiritual Screens ({routeTags.length})
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setEditingRoutes((prev) => !prev)}
+              >
+                {editingRoutes ? "Done" : "Edit"}
+              </button>
+            </div>
+            {editingRoutes ? (
+              <textarea
+                id="ctrl-restricted"
+                className="textarea"
+                rows={2}
+                value={restrictedRoutesText}
+                onChange={(e) => setRestrictedRoutesText(e.target.value)}
+              />
+            ) : (
+              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+                {routeTags.slice(0, 6).map((route) => (
+                  <span
+                    key={route}
+                    style={{
+                      fontSize: 11.5,
+                      padding: "3px 8px",
+                      borderRadius: 999,
+                      background: "var(--bg-warm)",
+                      border: "1px solid var(--border)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    {route}
+                  </span>
+                ))}
+                {routeTags.length > 6 ? (
+                  <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                    +{routeTags.length - 6} more protected
+                  </span>
+                ) : null}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="card stack" style={{ gap: 12 }}>
+        <div className="card stack" style={{ gap: 14 }}>
           <div className="card-title-row">
             <h3 className="card-title">
-              <Sliders size={16} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
-              Frequency & UX Limits
+              <Sliders size={15} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
+              Frequency Limits
             </h3>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              Forced rewarded ads blocked
+            </span>
           </div>
 
           <div className="grid-2">
@@ -166,7 +208,7 @@ export function ControlsTab({
             </div>
 
             <div className="field">
-              <label htmlFor="ctrl-min-interval">Min Interstitial Cooldown (sec)</label>
+              <label htmlFor="ctrl-min-interval">Cooldown Between Ads (sec)</label>
               <input
                 id="ctrl-min-interval"
                 type="number"
@@ -177,11 +219,9 @@ export function ControlsTab({
                 onChange={(e) => setMinInterstitialIntervalSeconds(e.target.value)}
               />
             </div>
-          </div>
 
-          <div className="grid-2">
             <div className="field">
-              <label htmlFor="ctrl-max-daily">Max Daily Impressions / Device</label>
+              <label htmlFor="ctrl-max-daily">Daily Impressions Cap / Device</label>
               <input
                 id="ctrl-max-daily"
                 type="number"
@@ -194,7 +234,7 @@ export function ControlsTab({
             </div>
 
             <div className="field">
-              <label htmlFor="ctrl-appopen-cd">App Open Ad Cooldown (min)</label>
+              <label htmlFor="ctrl-appopen-cd">App Open Cooldown (min)</label>
               <input
                 id="ctrl-appopen-cd"
                 type="number"
@@ -207,94 +247,67 @@ export function ControlsTab({
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="ctrl-restricted">
-              <ShieldAlert size={13} style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
-              Protected Spiritual Screens (Never Show Interstitial/App-Open Ads)
-            </label>
-            <textarea
-              id="ctrl-restricted"
-              className="textarea"
-              rows={2}
-              value={restrictedRoutesText}
-              onChange={(e) => setRestrictedRoutesText(e.target.value)}
-            />
-          </div>
-
-          <div className="row" style={{ justifyContent: "flex-end" }}>
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: "auto" }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "Saving Controls..." : "Save & Publish Remote Config"}
+              <Save size={14} />
+              <span>{busy ? "Saving..." : "Save & Publish Config"}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-title-row">
-          <h3 className="card-title">Placement Quick Controls</h3>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            Individual overrides enforced on next mobile sync
-          </span>
-        </div>
-        <div className="grid-3">
-          {placements.map((p) => (
-            <div
-              key={p.id}
-              style={{
-                border: "1px solid var(--border)",
-                borderRadius: "var(--radius-sm)",
-                padding: 12,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 8,
-              }}
+      <div className="card stack" style={{ gap: 12 }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+          <h3 className="card-title" style={{ margin: 0 }}>Recent Activity</h3>
+          <div className="ac-segmented" role="tablist" aria-label="Control logs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={logView === "history"}
+              className={`ac-seg-btn ${logView === "history" ? "active" : ""}`}
+              onClick={() => setLogView("history")}
             >
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</div>
-                <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                  {p.implementation_status === "implemented" ? "Live in App" : "Planned"} · {p.environment_mode}
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`btn btn-sm ${p.enabled ? "btn-primary" : "btn-secondary"}`}
-                onClick={() => onTogglePlacement(p.id, { enabled: !p.enabled })}
-                disabled={busy}
-              >
-                {p.enabled ? "On" : "Off"}
-              </button>
-            </div>
-          ))}
+              Config Versions ({history.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={logView === "audit"}
+              className={`ac-seg-btn ${logView === "audit" ? "active" : ""}`}
+              onClick={() => setLogView("audit")}
+            >
+              Audit Trail ({auditLogs.length})
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="grid-2">
-        <DataTable
-          ariaLabel="Configuration version history"
-          columns={[
-            { key: "config_version", header: "Version", render: (r) => `v${r.config_version}` },
-            { key: "change_summary", header: "Summary" },
-            { key: "changed_by_email", header: "Changed By", render: (r) => r.changed_by_email || "System" },
-            { key: "created_at", header: "Timestamp", render: (r) => formatDateTime(r.created_at) },
-          ]}
-          rows={history}
-          pageSize={6}
-          emptyMessage="No configuration revisions logged yet."
-        />
-
-        <DataTable
-          ariaLabel="Ad management audit logs"
-          columns={[
-            { key: "action", header: "Action" },
-            { key: "admin_email", header: "Admin", render: (r) => r.admin_email || "System" },
-            { key: "target_type", header: "Target" },
-            { key: "created_at", header: "When", render: (r) => formatDateTime(r.created_at) },
-          ]}
-          rows={auditLogs}
-          pageSize={6}
-          emptyMessage="No ad management audit events yet."
-        />
+        {logView === "history" ? (
+          <DataTable
+            ariaLabel="Configuration version history"
+            columns={[
+              { key: "config_version", header: "Version", render: (r) => `v${r.config_version}` },
+              { key: "change_summary", header: "Summary" },
+              { key: "changed_by_email", header: "Admin", render: (r) => r.changed_by_email || "System" },
+              { key: "created_at", header: "Timestamp", render: (r) => formatDateTime(r.created_at) },
+            ]}
+            rows={history}
+            pageSize={5}
+            emptyMessage="No configuration revisions logged yet."
+          />
+        ) : (
+          <DataTable
+            ariaLabel="Ad management audit logs"
+            columns={[
+              { key: "action", header: "Action" },
+              { key: "admin_email", header: "Admin", render: (r) => r.admin_email || "System" },
+              { key: "target_type", header: "Target" },
+              { key: "created_at", header: "When", render: (r) => formatDateTime(r.created_at) },
+            ]}
+            rows={auditLogs}
+            pageSize={5}
+            emptyMessage="No ad management audit events yet."
+          />
+        )}
       </div>
     </form>
   );

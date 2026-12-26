@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   ExternalLink,
-  Info,
   KeyRound,
   Save,
   ShieldCheck,
@@ -18,7 +17,7 @@ const getIdClassification = (value) => {
   const clean = String(value || "").trim();
   if (!clean) return { status: "not_configured", label: "Not Configured" };
   if (clean.includes(SAMPLE_TEST_PREFIX)) {
-    return { status: "test", label: "Google Sample Test ID" };
+    return { status: "test", label: "Sample Test ID" };
   }
   return { status: "production", label: "Production ID" };
 };
@@ -87,9 +86,6 @@ export function SettingsTab({
     androidAppId || settings?.admobAndroidAppId
   );
   const iosIdBadge = getIdClassification(iosAppId || settings?.admobIosAppId);
-  const pubIdBadge = getIdClassification(
-    publisherId || settings?.admobPublisherId
-  );
 
   const consoleLinks = diagnostics.consoleLinks || {
     admobConsole: "https://apps.admob.com",
@@ -100,160 +96,50 @@ export function SettingsTab({
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      {/* Account & Platform Overview Cards */}
-      <div className="grid-3">
-        <div className="card stack" style={{ gap: 10 }}>
-          <div className="card-title-row">
-            <h3 className="card-title">Google AdMob Account</h3>
-            <StatusBadge
-              status={
-                effectiveConnectionStatus === "connected"
-                  ? "connected"
-                  : effectiveConnectionStatus === "error"
-                  ? "error"
-                  : "not_configured"
-              }
-              label={
-                effectiveConnectionStatus === "connected"
-                  ? "Connected"
-                  : effectiveConnectionStatus === "error"
-                  ? "Auth Error"
-                  : diagnostics.configured
-                  ? "Ready to Verify"
-                  : "Setup Required"
-              }
-            />
-          </div>
-
-          <div className="stack" style={{ gap: 6, fontSize: 13, color: "var(--text-secondary)" }}>
-            <div>
-              <strong>Publisher ID:</strong>{" "}
-              <code>{publisherId || settings?.admobPublisherId || "—"}</code>{" "}
-              <StatusBadge status={pubIdBadge.status} label={pubIdBadge.label} />
-            </div>
-            <div>
-              <strong>Account Name:</strong>{" "}
-              {accountName ? (
-                <span>{accountName}</span>
-              ) : (
-                <span style={{ color: "var(--text-muted)" }}>
-                  Unavailable until AdMob OAuth is configured
-                </span>
-              )}
-            </div>
-            {connectionTestResult?.currencyCode ? (
-              <div>
-                <strong>Reporting Currency / TZ:</strong>{" "}
-                {connectionTestResult.currencyCode} ·{" "}
-                {connectionTestResult.reportingTimeZone || "—"}
-              </div>
-            ) : null}
-            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-              Auto-detected from <code>app-ads.txt</code> & mobile unit prefix.
-            </div>
-          </div>
-        </div>
-
-        <div className="card stack" style={{ gap: 10 }}>
+      <div className="grid-2">
+        {/* Left: Account & App Configuration Form */}
+        <form className="card stack" style={{ gap: 12 }} onSubmit={handleSubmit}>
           <div className="card-title-row">
             <h3 className="card-title">
               <Smartphone size={15} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
-              Android App Configuration
+              AdMob Account & App IDs
             </h3>
             <StatusBadge status={androidIdBadge.status} label={androidIdBadge.label} />
           </div>
 
-          <div className="stack" style={{ gap: 6, fontSize: 13, color: "var(--text-secondary)" }}>
-            <div>
-              <strong>App Name:</strong>{" "}
-              {detected?.android?.appName || "ShabadSetu"}
-            </div>
-            <div>
-              <strong>Package Name:</strong>{" "}
-              <code>{detected?.android?.packageName || "com.shabadsetumobile"}</code>
-            </div>
-            <div>
-              <strong>AdMob Android App ID:</strong>{" "}
-              <code style={{ wordBreak: "break-all" }}>
-                {androidAppId || settings?.admobAndroidAppId || "—"}
-              </code>
-            </div>
-            <div>
-              <strong>Implemented Ad Units:</strong>{" "}
-              {detected?.android?.implementedPlacements?.length || 3} live placements (Banner, Interstitial, App Open)
-            </div>
-          </div>
-        </div>
-
-        <div className="card stack" style={{ gap: 10 }}>
-          <div className="card-title-row">
-            <h3 className="card-title">iOS Configuration</h3>
-            <StatusBadge
-              status={
-                iosIdBadge.status === "production"
-                  ? "production"
-                  : iosIdBadge.status === "test"
-                  ? "test"
-                  : "inactive"
-              }
-              label={
-                iosIdBadge.status === "production"
-                  ? "Production iOS ID"
-                  : iosIdBadge.status === "test"
-                  ? "Sample Test ID"
-                  : "Optional (Future)"
-              }
-            />
-          </div>
-
-          <div className="stack" style={{ gap: 6, fontSize: 13, color: "var(--text-secondary)" }}>
-            <div>
-              <strong>Production iOS App ID:</strong>{" "}
-              {iosAppId ? (
-                <code style={{ wordBreak: "break-all" }}>{iosAppId}</code>
-              ) : (
-                <span style={{ color: "var(--text-muted)" }}>
-                  Not configured (optional future platform)
-                </span>
-              )}
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.5 }}>
-              Mobile <code>app.json</code> & <code>Info.plist</code> currently use Google&apos;s
-              sample test iOS App ID (<code>{diagnostics.iosSampleTestAppId || "ca-app-pub-3940256099942544~1458002511"}</code>).
-              Add your real iOS App ID here only after creating the iOS app in Google AdMob.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Identifiers Form & API Connection Panel */}
-      <div className="grid-2">
-        <form className="card stack" style={{ gap: 12 }} onSubmit={handleSubmit}>
-          <div className="card-title-row">
-            <h3 className="card-title">AdMob Application Identifiers</h3>
-            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-              Non-secret public IDs
+          <div
+            className="row"
+            style={{
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 8,
+              padding: "8px 10px",
+              borderRadius: "var(--radius-sm)",
+              background: "var(--bg-warm)",
+              fontSize: 12.5,
+            }}
+          >
+            <span>
+              <strong>App:</strong> {detected?.android?.appName || "ShabadSetu"} (
+              <code>{detected?.android?.packageName || "com.shabadsetumobile"}</code>)
+            </span>
+            <span>
+              <strong>iOS:</strong>{" "}
+              <StatusBadge
+                status={
+                  iosIdBadge.status === "production"
+                    ? "production"
+                    : iosIdBadge.status === "test"
+                    ? "test"
+                    : "inactive"
+                }
+                label={iosIdBadge.status === "not_configured" ? "Optional (Future)" : iosIdBadge.label}
+              />
             </span>
           </div>
 
-          <div
-            style={{
-              padding: "9px 11px",
-              borderRadius: 8,
-              background: "var(--bg-warm)",
-              fontSize: 12.5,
-              color: "var(--text-secondary)",
-              lineHeight: 1.5,
-            }}
-          >
-            <Info size={14} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
-            <strong>Identifier Guide:</strong> Publisher ID (<code>pub-...</code>), App ID (<code>ca-app-pub-...~...</code>),
-            and Ad Unit IDs (<code>ca-app-pub-.../...</code>) are distinct identifiers. Manage individual Ad Unit IDs under{" "}
-            <strong>Ad Placements</strong>.
-          </div>
-
           <div className="field">
-            <label htmlFor="adm-pub-id">AdMob Publisher ID</label>
+            <label htmlFor="adm-pub-id">Publisher ID</label>
             <input
               id="adm-pub-id"
               className="input"
@@ -264,7 +150,7 @@ export function SettingsTab({
           </div>
 
           <div className="field">
-            <label htmlFor="adm-android-app">Android AdMob App ID</label>
+            <label htmlFor="adm-android-app">Android App ID</label>
             <input
               id="adm-android-app"
               className="input"
@@ -275,23 +161,23 @@ export function SettingsTab({
           </div>
 
           <div className="field">
-            <label htmlFor="adm-ios-app">iOS AdMob App ID (Optional Future Configuration)</label>
+            <label htmlFor="adm-ios-app">iOS App ID (Optional Future App)</label>
             <input
               id="adm-ios-app"
               className="input"
               value={iosAppId}
-              placeholder="Leave blank until an iOS app exists in AdMob"
+              placeholder="Leave blank until iOS app exists in AdMob"
               onChange={(e) => setIosAppId(e.target.value)}
             />
             {iosIdBadge.status === "test" ? (
               <span className="field-hint" style={{ color: "var(--warning)" }}>
-                Google sample test ID detected (`3940256099942544`). Replace with a real iOS App ID before App Store release.
+                Sample test ID detected (`3940256099942544`). Replace before App Store launch.
               </span>
             ) : null}
           </div>
 
           <div className="field">
-            <label htmlFor="adm-app-ads">app-ads.txt Verification URL</label>
+            <label htmlFor="adm-app-ads">app-ads.txt URL</label>
             <input
               id="adm-app-ads"
               className="input"
@@ -309,76 +195,83 @@ export function SettingsTab({
             <span style={{ fontSize: 13 }}>UMP Consent gathering enabled for eligible users</span>
           </label>
 
-          <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5 }}>
-            Saving identifiers updates ShabadSetu&apos;s Neon database and mobile remote configuration cleanly;
-            it never overwrites credentials inside Google AdMob itself.
+          <p style={{ margin: 0, fontSize: 11.5, color: "var(--text-muted)", lineHeight: 1.45 }}>
+            Publisher ID (<code>pub-...</code>), App ID (<code>~...</code>), and Ad Unit IDs (<code>/...</code>)
+            are stored separately. Saving updates ShabadSetu&apos;s remote configuration only.
           </p>
 
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               <Save size={14} />
-              <span>{busy ? "Saving..." : "Save AdMob Identifiers"}</span>
+              <span>{busy ? "Saving..." : "Save Identifiers"}</span>
             </button>
           </div>
         </form>
 
-        <div className="card stack" style={{ gap: 12 }}>
-          <div className="card-title-row">
-            <h3 className="card-title">
-              <KeyRound size={15} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
-              Google AdMob Reporting API Connection
-            </h3>
-            <StatusBadge
-              status={
-                effectiveConnectionStatus === "connected"
-                  ? "connected"
-                  : effectiveConnectionStatus === "error"
-                  ? "error"
-                  : diagnostics.configured
-                  ? "pending"
-                  : "not_configured"
-              }
-              label={
-                effectiveConnectionStatus === "connected"
-                  ? "Connected"
-                  : effectiveConnectionStatus === "error"
-                  ? "Connection Error"
-                  : diagnostics.configured
-                  ? "OAuth Configured"
-                  : "Setup Required"
-              }
-            />
-          </div>
+        {/* Right: API Connection + Auto-Retrieved Units */}
+        <div className="stack" style={{ gap: 16 }}>
+          <div className="card stack" style={{ gap: 12 }}>
+            <div className="card-title-row">
+              <h3 className="card-title">
+                <KeyRound size={15} style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
+                AdMob Reporting API
+              </h3>
+              <StatusBadge
+                status={
+                  effectiveConnectionStatus === "connected"
+                    ? "connected"
+                    : effectiveConnectionStatus === "error"
+                    ? "error"
+                    : diagnostics.configured
+                    ? "pending"
+                    : "not_configured"
+                }
+                label={
+                  effectiveConnectionStatus === "connected"
+                    ? "Connected"
+                    : effectiveConnectionStatus === "error"
+                    ? "Connection Error"
+                    : diagnostics.configured
+                    ? "OAuth Ready"
+                    : "Setup Required"
+                }
+              />
+            </div>
 
-          <div className="stack" style={{ gap: 8, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-            <div>
-              <strong>Authentication Status:</strong>{" "}
-              {connectionTestResult
-                ? isAuthenticated
-                  ? "Authenticated via Google OAuth2"
-                  : "Not Authenticated"
-                : diagnostics.configured
-                ? "Credentials detected on backend (click Test Connection to verify)"
-                : "Missing backend OAuth2 credentials"}
+            <div className="stack" style={{ gap: 6, fontSize: 13, color: "var(--text-secondary)" }}>
+              <div>
+                <strong>Account:</strong>{" "}
+                {accountName || (
+                  <span style={{ color: "var(--text-muted)" }}>
+                    Unavailable until OAuth connected
+                  </span>
+                )}
+              </div>
+              <div>
+                <strong>Authentication:</strong>{" "}
+                {connectionTestResult
+                  ? isAuthenticated
+                    ? "Verified via Google OAuth2"
+                    : "Not Authenticated"
+                  : diagnostics.configured
+                  ? "Credentials present on backend"
+                  : "OAuth keys not configured on backend"}
+              </div>
+              <div>
+                <strong>Last Sync:</strong> {formatDateTime(settingsData?.lastSuccessfulSyncAt)}
+              </div>
             </div>
-            <div>
-              <strong>Last Successful Synchronization:</strong>{" "}
-              {formatDateTime(settingsData?.lastSuccessfulSyncAt)}
-            </div>
+
             {connectionTestResult?.errorMessage ? (
-              <div
-                className="notice notice-error"
-                role="alert"
-                style={{ fontSize: 12.5, padding: "8px 10px" }}
-              >
+              <div className="notice notice-error" role="alert" style={{ fontSize: 12.5 }}>
                 <span>{connectionTestResult.errorMessage}</span>
               </div>
             ) : null}
 
-            <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
                 disabled={busy}
                 onClick={() => onTestConnection?.()}
               >
@@ -389,117 +282,105 @@ export function SettingsTab({
                 href={consoleLinks.admobConsole}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-ghost"
+                className="btn btn-ghost btn-sm"
               >
                 <span>AdMob Console</span>
-                <ExternalLink size={13} />
+                <ExternalLink size={12} />
               </a>
               <a
                 href={consoleLinks.googleCloudCredentials}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-ghost"
+                className="btn btn-ghost btn-sm"
               >
-                <span>Cloud OAuth Credentials</span>
-                <ExternalLink size={13} />
+                <span>Cloud OAuth</span>
+                <ExternalLink size={12} />
               </a>
               <a
                 href={consoleLinks.admobApiLibrary}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-ghost"
+                className="btn btn-ghost btn-sm"
               >
-                <span>Enable AdMob API</span>
-                <ExternalLink size={13} />
+                <span>AdMob API</span>
+                <ExternalLink size={12} />
               </a>
             </div>
 
-            <div style={{ marginTop: 4 }}>
-              <p style={{ margin: "0 0 6px" }}>
-                OAuth2 client credentials and refresh tokens must be stored strictly in Backend/Vercel server
-                environment variables (never in browser storage or mobile builds):
-              </p>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                <li><code>ADMOB_CLIENT_ID</code></li>
-                <li><code>ADMOB_CLIENT_SECRET</code></li>
-                <li><code>ADMOB_REFRESH_TOKEN</code> (scopes: <code>admob.readonly</code>, <code>admob.report</code>)</li>
-                <li><code>ADMOB_PUBLISHER_ID</code> (e.g. <code>pub-1322817830606512</code>)</li>
-              </ul>
-              {!diagnostics.configured && diagnostics.missingCredentials?.length ? (
-                <div style={{ marginTop: 10, padding: "8px 10px", background: "var(--bg-warm)", borderRadius: 6 }}>
-                  <strong>Missing on backend server:</strong>{" "}
-                  <code>{diagnostics.missingCredentials.join(", ")}</code>
-                </div>
-              ) : (
-                <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, color: "var(--text-muted)", fontSize: 12 }}>
-                  <ShieldCheck size={14} />
-                  <span>All required backend AdMob env vars are configured.</span>
-                </div>
-              )}
-            </div>
+            {!diagnostics.configured && diagnostics.missingCredentials?.length ? (
+              <div
+                style={{
+                  padding: "8px 10px",
+                  background: "var(--bg-warm)",
+                  borderRadius: "var(--radius-sm)",
+                  fontSize: 12,
+                  color: "var(--text-secondary)",
+                }}
+              >
+                <strong>Missing Backend Env Vars:</strong>{" "}
+                <code>{diagnostics.missingCredentials.join(", ")}</code>
+              </div>
+            ) : (
+              <div className="row" style={{ gap: 6, fontSize: 12, color: "var(--text-muted)" }}>
+                <ShieldCheck size={14} />
+                <span>OAuth2 secrets remain server-side only.</span>
+              </div>
+            )}
           </div>
+
+          {detected?.android?.implementedPlacements?.length ? (
+            <div className="card stack" style={{ gap: 8 }}>
+              <div className="card-title-row">
+                <h3 className="card-title">Live Mobile Units Detected</h3>
+                <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                  Emulators force TestIds
+                </span>
+              </div>
+              <div className="stack" style={{ gap: 6 }}>
+                {detected.android.implementedPlacements.map((p) => (
+                  <div
+                    key={p.placementKey}
+                    className="row"
+                    style={{
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "6px 10px",
+                      borderRadius: "var(--radius-sm)",
+                      border: "1px solid var(--border)",
+                      gap: 8,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 12.5 }}>{p.name}</div>
+                      <div style={{ fontSize: 11, fontFamily: "monospace", color: "var(--text-muted)" }}>
+                        {p.adUnitId}
+                      </div>
+                    </div>
+                    <StatusBadge
+                      status={p.mode === "production" ? "production" : "test"}
+                      label={p.mode === "production" ? "Prod" : "Test"}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {/* Auto-Detected Codebase AdMob Inventory */}
-      {detected?.android?.implementedPlacements?.length ? (
-        <div className="card stack" style={{ gap: 10 }}>
-          <div className="card-title-row">
-            <h3 className="card-title">Auto-Retrieved Mobile AdMob Placements</h3>
-            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-              Reused from Frontend/ShabadSetuMobile (emulators force TestIds automatically)
-            </span>
-          </div>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
-                  <th style={{ padding: "8px 10px" }}>Placement</th>
-                  <th style={{ padding: "8px 10px" }}>Key</th>
-                  <th style={{ padding: "8px 10px" }}>Format</th>
-                  <th style={{ padding: "8px 10px" }}>Android Ad Unit ID</th>
-                  <th style={{ padding: "8px 10px" }}>Mode</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detected.android.implementedPlacements.map((p) => (
-                  <tr key={p.placementKey} style={{ borderBottom: "1px solid var(--border)" }}>
-                    <td style={{ padding: "8px 10px", fontWeight: 500 }}>{p.name}</td>
-                    <td style={{ padding: "8px 10px" }}><code>{p.placementKey}</code></td>
-                    <td style={{ padding: "8px 10px" }}>{p.adFormat}</td>
-                    <td style={{ padding: "8px 10px" }}><code>{p.adUnitId}</code></td>
-                    <td style={{ padding: "8px 10px" }}>
-                      <StatusBadge
-                        status={p.mode === "production" ? "production" : "test"}
-                        label={p.mode === "production" ? "Production" : "Test"}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {syncHistory.length > 0 ? (
+        <DataTable
+          ariaLabel="AdMob synchronization history"
+          columns={[
+            { key: "sync_type", header: "Type" },
+            { key: "status", header: "Status", render: (r) => <StatusBadge status={r.status} /> },
+            { key: "error_message", header: "Details", render: (r) => r.error_message || "Completed" },
+            { key: "created_at", header: "Timestamp", render: (r) => formatDateTime(r.created_at) },
+          ]}
+          rows={syncHistory}
+          pageSize={6}
+        />
       ) : null}
-
-      <DataTable
-        ariaLabel="AdMob API synchronization history"
-        columns={[
-          { key: "sync_type", header: "Sync Type" },
-          { key: "status", header: "Status", render: (r) => <StatusBadge status={r.status} /> },
-          {
-            key: "date_from",
-            header: "Date Window",
-            render: (r) => (r.date_from ? `${r.date_from} -> ${r.date_to}` : "—"),
-          },
-          { key: "row_count", header: "Rows" },
-          { key: "error_message", header: "Details", render: (r) => r.error_message || "Completed" },
-          { key: "created_at", header: "Timestamp", render: (r) => formatDateTime(r.created_at) },
-        ]}
-        rows={syncHistory}
-        pageSize={8}
-        emptyMessage="No AdMob synchronization runs logged yet."
-      />
     </div>
   );
 }

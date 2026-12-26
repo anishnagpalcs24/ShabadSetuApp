@@ -11,10 +11,10 @@ import SettingsTab from "./components/SettingsTab.jsx";
 
 const TABS = [
   { key: "overview", label: "Overview" },
-  { key: "placements", label: "Ad Placements" },
-  { key: "controls", label: "Ad Controls" },
-  { key: "reports", label: "Revenue & Analytics" },
-  { key: "compliance", label: "Policy & Compliance" },
+  { key: "placements", label: "Placements" },
+  { key: "controls", label: "Controls" },
+  { key: "reports", label: "Revenue" },
+  { key: "compliance", label: "Compliance" },
   { key: "settings", label: "AdMob Settings" },
 ];
 
@@ -24,8 +24,8 @@ export function AdsManagementPage() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <PageHero
-        title="Ads Management & AdMob Controls"
-        subtitle="Manage ShabadSetu Mobile Google AdMob placements, remote frequency caps, policy compliance, and official AdMob revenue reporting"
+        title="Ads Management"
+        subtitle="Manage mobile AdMob placements, delivery frequency caps, app-ads.txt compliance, and account settings"
         actions={
           <button
             type="button"
@@ -98,7 +98,6 @@ export function AdsManagementPage() {
           loading={ads.loading}
           busy={ads.busy}
           onSaveControls={ads.saveControls}
-          onTogglePlacement={ads.updatePlacement}
         />
       ) : null}
 
@@ -111,6 +110,7 @@ export function AdsManagementPage() {
           loading={ads.loading}
           onRefresh={ads.refreshActiveTab}
           onExportCsv={ads.exportReportsCsv}
+          onOpenSettings={() => ads.setActiveTab("settings")}
         />
       ) : null}
 
