@@ -42,22 +42,15 @@ router.get("/health", async (req, res) => {
   });
 });
 
-// Mount modular sub-routers
+// Shared & Public Website Core APIs (auth, user library, Gurbani reader, search, Nitnem, audio)
 router.use("/auth", authRoutes);
 router.use("/users", userRoutes);
 router.use("/gurbani", gurbaniRoutes);
 router.use("/search", searchRoutes);
 router.use("/nitnem", nitnemRoutes);
 router.use("/audio", audioRoutes);
-router.use("/seva", sevaRoutes);
-router.use("/payments", paymentsRoutes);
-router.use("/admin", adminRoutes);
-router.use("/analytics", analyticsRoutes);
-router.use("/notifications", notificationsRoutes);
-router.use("/cron", cronRoutes);
-router.use("/", mobileExtrasRoutes);
 
-// Hukamnama direct endpoint aliases
+// Hukamnama direct endpoint aliases (Shared Website & Mobile)
 router.get("/hukamnama/today", (req, res, next) => {
   req.url = "/hukamnama/today";
   gurbaniRoutes(req, res, next);
@@ -66,5 +59,18 @@ router.get("/hukamnama/:year/:month/:day", (req, res, next) => {
   req.url = `/hukamnama/${req.params.year}/${req.params.month}/${req.params.day}`;
   gurbaniRoutes(req, res, next);
 });
+
+// Mobile App & Seva APIs
+router.use("/seva", sevaRoutes);
+router.use("/analytics", analyticsRoutes);
+router.use("/notifications", notificationsRoutes);
+router.use("/", mobileExtrasRoutes);
+
+// Admin Manager Portal APIs
+router.use("/admin", adminRoutes);
+
+// Payment Webhooks & Scheduled Cron Jobs
+router.use("/payments", paymentsRoutes);
+router.use("/cron", cronRoutes);
 
 export default router;

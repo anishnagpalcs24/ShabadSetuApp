@@ -36,6 +36,7 @@ export class IgranthService {
     this.baseUrl = (env.IGRANTH_BASE_URL || "https://api.igranth.net").replace(/\/+$/, "");
     this.apiKey = env.IGRANTH_API_KEY || "";
     this.cache = new SimpleCache();
+    this.inFlight = new Map();
     this.providerName = "igranth";
   }
 
@@ -64,52 +65,77 @@ export class IgranthService {
       }
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await fetch(url.toString(), {
-        method: "GET",
-        headers: {
-          Accept: "application/json"
-        },
-        signal: controller.signal
-      });
-
-      clearTimeout(timeout);
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          logger.error("iGranth API authentication failed: Invalid API key");
-          throw new AppError("Gurbani data provider authentication failed", 502);
-        }
-        if (response.status === 429) {
-          logger.warn("iGranth rate limit reached");
-          throw new AppError("Gurbani data service is busy. Please try again shortly.", 429);
-        }
-        if (response.status === 404) {
-          throw new AppError("The requested Gurbani resource was not found", 404);
-        }
-        throw new AppError(`Upstream provider error (${response.status})`, 502);
-      }
-
-      const data = await response.json();
-
-      if (useCache) {
-        this.cache.set(cacheKey, data, cacheTtlMs);
-      }
-
-      return data;
-    } catch (err) {
-      clearTimeout(timeout);
-      if (err instanceof AppError) throw err;
-      if (err.name === "AbortError") {
-        logger.error(`iGranth request timed out for endpoint ${endpoint}`);
-        throw new AppError("Upstream Gurbani service timed out", 504);
-      }
-      logger.error(`iGranth request failed: ${err.message}`);
-      throw new AppError("Unable to communicate with Gurbani data provider", 502);
+    if (this.inFlight.has(cacheKey)) {
+      return this.inFlight.get(cacheKey);
     }
+
+    const executeFetch = async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const response = await fetch(url.toString(), {
+          method: "GET",
+          headers: {
+            Accept: "application/json"
+          },
+          signal: controller.signal
+        });
+
+        clearTimeout(timeout);
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            logger.error("iGranth API authentication failed: Invalid API key");
+            throw new AppError("Gurbani data provider authentication failed", 502);
+          }
+          if (response.status === 429) {
+            logger.warn("iGranth rate limit reached");
+            throw new AppError("Gurbani data service is busy. Please try again shortly.", 429);
+          }
+          if (response.status === 404) {
+            throw new AppError("The requested Gurbani resource was not found", 404);
+          }
+          throw new AppError(`Upstream provider error (${response.status})`, 502);
+        }
+
+        const data = await response.json();
+
+        if (
+          data &&
+          typeof data === "object" &&
+          !Array.isArray(data) &&
+          typeof data.error === "string"
+        ) {
+          throw new AppError(
+            data.error || "Invalid response from Gurbani data provider",
+            502
+          );
+        }
+
+        logger.debug(`iGranth handled ${endpoint}`);
+        if (useCache) {
+          this.cache.set(cacheKey, data, cacheTtlMs);
+        }
+
+        return data;
+      } catch (err) {
+        clearTimeout(timeout);
+        if (err instanceof AppError) throw err;
+        if (err.name === "AbortError") {
+          logger.error(`iGranth request timed out for endpoint ${endpoint}`);
+          throw new AppError("Upstream Gurbani service timed out", 504);
+        }
+        logger.error(`iGranth request failed: ${err.message}`);
+        throw new AppError("Unable to communicate with Gurbani data provider", 502);
+      }
+    };
+
+    const promise = executeFetch().finally(() => {
+      this.inFlight.delete(cacheKey);
+    });
+    this.inFlight.set(cacheKey, promise);
+    return promise;
   }
 
   // --- Gurbani Reader ---

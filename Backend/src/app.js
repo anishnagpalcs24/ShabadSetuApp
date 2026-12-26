@@ -46,7 +46,7 @@ const devAllowedOrigins = [
 const envOrigins = [
   ...(env.CORS_ORIGIN ? env.CORS_ORIGIN.split(",") : []),
   ...(env.FRONTEND_URL ? env.FRONTEND_URL.split(",") : []),
-  ...(process.env.ADMIN_PORTAL_URL ? process.env.ADMIN_PORTAL_URL.split(",") : [])
+  ...(env.ADMIN_PORTAL_URL ? env.ADMIN_PORTAL_URL.split(",") : [])
 ]
   .map((o) => o.trim().replace(/\/+$/, ""))
   .filter((o) => o && o !== "*");

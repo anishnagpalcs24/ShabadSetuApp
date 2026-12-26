@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import gurbaninowService from "./gurbaninow.service.js";
 import igranthService from "./igranth.service.js";
 import logger from "../utils/logger.js";
 
@@ -100,13 +101,13 @@ export class NitnemService {
 
   async getBani() {
     try {
-      const upstream = await igranthService.getBani();
+      const upstream = await gurbaninowService.getBani();
       if (upstream && (upstream.banis || Array.isArray(upstream))) {
         return upstream;
       }
       return { banis: ALL_BANIS };
     } catch (err) {
-      logger.warn(`iGranth getBani unavailable (${err.message}), using fallback Banis metadata`);
+      logger.warn(`GurbaniNow getBani unavailable (${err.message}), using fallback Banis metadata`);
       return { banis: ALL_BANIS };
     }
   }
@@ -133,9 +134,9 @@ export class NitnemService {
       }
     }
 
-    // 2. Try fetching from iGranth
+    // 2. Prefer GurbaniNow (/v2/banis/:id) when local JSON is absent
     try {
-      return await igranthService.getBaniById(id, options);
+      return await gurbaninowService.getBaniById(id, options);
     } catch (err) {
       logger.warn(`Upstream Bani #${id} request failed (${err.message}), evaluating fallback`);
 

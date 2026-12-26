@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import app from "./src/app.js";
 import env from "./src/config/env.js";
 import { checkDbHealth, closePool } from "./src/config/db.js";
@@ -58,8 +60,12 @@ process.on("uncaughtException", (error) => {
   process.exit(1);
 });
 
-// For local Node.js server execution (not inside Vercel serverless runtime)
-if (!process.env.VERCEL) {
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+// For direct local Node.js server execution (not Vercel serverless or test module imports)
+if (!process.env.VERCEL && isMainModule && env.NODE_ENV !== "test") {
   startServer();
 }
 

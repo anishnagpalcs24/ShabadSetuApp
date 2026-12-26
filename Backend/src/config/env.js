@@ -9,7 +9,10 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 
-const rawNodeEnv = process.env.NODE_ENV || "development";
+const rawNodeEnv = String(process.env.NODE_ENV || "development")
+  .trim()
+  .toLowerCase();
+process.env.NODE_ENV = rawNodeEnv;
 const isProduction =
   rawNodeEnv === "production" || Boolean(process.env.VERCEL);
 
@@ -21,6 +24,7 @@ const env = {
   NODE_ENV: rawNodeEnv,
   PORT: parseInt(process.env.PORT, 10) || 3000,
   DATABASE_URL: process.env.DATABASE_URL || "",
+  DB_POOL_MAX: parseInt(process.env.DB_POOL_MAX, 10) || (isProduction ? 5 : 20),
 
   JWT_ACCESS_SECRET: isProduction
     ? process.env.JWT_ACCESS_SECRET || ""
@@ -35,6 +39,7 @@ const env = {
   
   FRONTEND_URL: process.env.FRONTEND_URL || "",
   CORS_ORIGIN: process.env.CORS_ORIGIN || "",
+  ADMIN_PORTAL_URL: process.env.ADMIN_PORTAL_URL || "",
 
   GURBANI_PROVIDER: process.env.GURBANI_PROVIDER || "igranth",
   IGRANTH_BASE_URL: process.env.IGRANTH_BASE_URL || "https://api.igranth.net",
@@ -58,6 +63,7 @@ const env = {
   ADMIN_TOKEN_EXPIRES_IN: process.env.ADMIN_TOKEN_EXPIRES_IN || "8h",
   ADMIN_BOOTSTRAP_SECRET: process.env.ADMIN_BOOTSTRAP_SECRET || "",
   CRON_SECRET: process.env.CRON_SECRET || "",
+  YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY || "",
 
   FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || "",
   FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL || "",

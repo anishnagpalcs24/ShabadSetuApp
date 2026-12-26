@@ -10,10 +10,10 @@ test("iGranth Integration - Complete Single-Provider Tests", async (t) => {
     global.fetch = originalFetch;
   });
 
-  await t.test("1. Provider factory exclusively returns iGranth", () => {
+  await t.test("1. Provider factory returns GurbaniNow for regular Gurbani", () => {
     const provider = getGurbaniProvider();
-    assert.equal(getActiveProviderName(), "igranth");
-    assert.equal(provider.providerName, "igranth");
+    assert.equal(getActiveProviderName(), "gurbaninow");
+    assert.equal(provider.providerName, "gurbaninow");
   });
 
   await t.test("2. getAng attaches correct page, source and apikey", async () => {
@@ -181,5 +181,25 @@ test("iGranth Integration - Complete Single-Provider Tests", async (t) => {
     await service.getAng(5, "G");
 
     assert.equal(callCount, 1, "Cached request should not hit fetch a second time");
+  });
+
+  await t.test("10. Upstream HTTP 200 payload with error string is rejected cleanly", async () => {
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ error: "Invalid API format." })
+    });
+
+    const service = new IgranthService();
+    await assert.rejects(
+      async () => {
+        await service.getHukamnamaToday();
+      },
+      (err) => {
+        assert.equal(err.statusCode, 502);
+        assert.match(err.message, /Invalid API format/i);
+        return true;
+      }
+    );
   });
 });

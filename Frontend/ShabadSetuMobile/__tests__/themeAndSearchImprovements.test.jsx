@@ -38,9 +38,9 @@ jest.mock('../src/services/scriptureDb', () => ({
 }));
 
 jest.mock('../src/ads/InterstitialAdManager', () => ({
-  showInterstitialAd: (cb) => {
+  showInterstitialAd: jest.fn((cb) => {
     if (typeof cb === 'function') cb();
-  },
+  }),
 }));
 
 jest.mock('../src/ads/AdBanner', () => () => null);
@@ -417,6 +417,42 @@ describe('Theme default, Live Kirtan LIVE badge & 3-language Gurbani Search', ()
         homeTree.unmount();
       });
     }
+  });
+
+  test('tapping Daily Hukamnama card navigates directly without triggering an interstitial ad', async () => {
+    const { showInterstitialAd } = require('../src/ads/InterstitialAdManager');
+    showInterstitialAd.mockClear();
+
+    const navigation = { navigate: jest.fn() };
+    let homeTree;
+    await act(async () => {
+      homeTree = ReactTestRenderer.create(
+        <UserPreferencesProvider>
+          <HomeScreen navigation={navigation} />
+        </UserPreferencesProvider>,
+      );
+    });
+
+    await act(async () => {
+      jest.runAllTimers();
+    });
+
+    const hukamBtn = homeTree.root.find(
+      node =>
+        typeof node.props?.onPress === 'function' &&
+        node.props?.accessibilityLabel === "Open Today's Hukamnama",
+    );
+
+    await act(async () => {
+      hukamBtn.props.onPress();
+    });
+
+    expect(showInterstitialAd).not.toHaveBeenCalled();
+    expect(navigation.navigate).toHaveBeenCalledWith('Hukamnama', undefined);
+
+    await act(async () => {
+      homeTree.unmount();
+    });
   });
 });
 

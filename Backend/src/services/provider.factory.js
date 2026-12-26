@@ -1,17 +1,18 @@
-import igranthService from "./igranth.service.js";
+import gurbaninowService from "./gurbaninow.service.js";
 import logger from "../utils/logger.js";
 
 /**
- * Returns the configured primary Gurbani data provider (iGranth).
+ * Returns the primary regular Gurbani data provider (GurbaniNow).
+ * iGranth and Gurbani Soul remain dedicated to Hukamnama / SundarGutka collections.
  */
 export const getGurbaniProvider = () => {
-  return igranthService;
+  return gurbaninowService;
 };
 
 export const getActiveProviderName = () => {
-  return "igranth";
+  return "gurbaninow";
 };
 
-logger.info(`Initialized Gurbani provider: igranth`);
+logger.info("Initialized regular Gurbani provider: gurbaninow");
 
 export default getGurbaniProvider;

@@ -1,49 +1,25 @@
+import gurbaninowService from "./gurbaninow.service.js";
 import igranthService from "./igranth.service.js";
+import gurbanisoulService from "./gurbanisoul.service.js";
 import progressRepository from "../repositories/progress.repository.js";
 import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
 
-const SOURCE_CODE_TO_ID = {
-  G: 1,
-  D: 2,
-  B: 3,
-  N: 4,
-  A: 5,
-  U: 6,
+const isValidHukamnamaPayload = (payload) => {
+  if (!payload || typeof payload !== "object" || payload.error) {
+    return false;
+  }
+  const hasLines =
+    (Array.isArray(payload.hukamnama) && payload.hukamnama.length > 0) ||
+    (Array.isArray(payload.shabads) && payload.shabads.length > 0) ||
+    (Array.isArray(payload.lines) && payload.lines.length > 0);
+  return hasLines;
 };
 
 export class GurbaniService {
+  // Regular Gurbani Reader (Angs): GurbaniNow primary (never calls iGranth)
   async getAng(page, source = "G", userId = null) {
-    let data = null;
-
-    try {
-      data = await igranthService.getAng(page, source);
-    } catch (err) {
-      if (err.statusCode === 429) {
-        logger.warn(`iGranth rate limited (429) on Ang ${page}. Using emergency scripture fallback.`);
-        try {
-          const sId = SOURCE_CODE_TO_ID[String(source).toUpperCase()] || 1;
-          const res = await fetch(`https://api.gurbaninow.com/v2/ang/${encodeURIComponent(page)}/${sId}`);
-          if (res.ok) {
-            const raw = await res.json();
-            if (raw && Array.isArray(raw.page)) {
-              raw.page = raw.page.map((item) => {
-                const line = item.line || item;
-                if (line.translation?.english?.default && !line.translation.english.source_1) {
-                  line.translation.english.source_1 = line.translation.english.default;
-                }
-                return { line };
-              });
-            }
-            data = raw;
-          }
-        } catch (fallbackErr) {
-          logger.error(`Fallback failed: ${fallbackErr.message}`);
-        }
-      }
-
-      if (!data) throw err;
-    }
+    const data = await gurbaninowService.getAng(page, source);
 
     if (userId && data) {
       try {
@@ -63,48 +39,9 @@ export class GurbaniService {
     return data;
   }
 
+  // Shabad retrieval: GurbaniNow primary (never calls iGranth)
   async getShabad(id, userId = null) {
-    let data = null;
-
-    try {
-      data = await igranthService.getShabad(id);
-    } catch (err) {
-      if (err.statusCode === 429) {
-        logger.warn(`iGranth rate limited (429) on Shabad ${id}. Using emergency scripture fallback.`);
-        try {
-          const res = await fetch(`https://api.gurbaninow.com/v2/shabad/${encodeURIComponent(id)}`);
-          if (res.ok) {
-            const raw = await res.json();
-            if (raw && Array.isArray(raw.shabad)) {
-              raw.shabad = raw.shabad.map((item) => {
-                const line = item.line || item;
-                if (!line.shabadid && raw.shabadinfo?.shabadid) {
-                  line.shabadid = raw.shabadinfo.shabadid;
-                }
-                if (!line.pageno && raw.shabadinfo?.pageno) {
-                  line.pageno = raw.shabadinfo.pageno;
-                }
-                if (line.translation?.english?.default && !line.translation.english.source_1) {
-                  line.translation.english.source_1 = line.translation.english.default;
-                }
-                return { line };
-              });
-            } else if (raw && Array.isArray(raw.verses)) {
-              raw.shabad = raw.verses.map((item) => {
-                const line = item.line || item;
-                if (!line.shabadid) line.shabadid = id;
-                return { line };
-              });
-            }
-            data = raw;
-          }
-        } catch (fallbackErr) {
-          logger.error(`Fallback failed: ${fallbackErr.message}`);
-        }
-      }
-
-      if (!data) throw err;
-    }
+    const data = await gurbaninowService.getShabad(id);
 
     if (userId && data) {
       try {
@@ -125,64 +62,59 @@ export class GurbaniService {
     return data;
   }
 
+  // Line retrieval: GurbaniNow primary (never calls iGranth)
   async getLine(id) {
-    try {
-      return await igranthService.getLine(id);
-    } catch (err) {
-      if (err.statusCode === 429) {
-        logger.warn(`iGranth rate limited (429) on Line ${id}. Using emergency scripture fallback.`);
-        try {
-          const res = await fetch(`https://api.gurbaninow.com/v2/line/${encodeURIComponent(id)}`);
-          if (res.ok) {
-            const raw = await res.json();
-            if (raw && raw.line) {
-              if (raw.line.translation?.english?.default && !raw.line.translation.english.source_1) {
-                raw.line.translation.english.source_1 = raw.line.translation.english.default;
-              }
-            }
-            return raw;
-          }
-        } catch {
-          // ignore and throw original error
-        }
-      }
-      throw err;
-    }
+    return gurbaninowService.getLine(id);
   }
 
+  // Daily Hukamnama: iGranth primary, Gurbani Soul secondary fallback (never GurbaniNow)
   async getHukamnamaToday() {
     if (typeof igranthService.getHukamnamaToday === "function") {
       try {
-        return await igranthService.getHukamnamaToday();
-      } catch {
-        // Fallback
+        const primary = await igranthService.getHukamnamaToday();
+        if (isValidHukamnamaPayload(primary)) {
+          return primary;
+        }
+        logger.warn("iGranth Hukamnama today returned invalid payload; falling back to Gurbani Soul");
+      } catch (err) {
+        logger.warn(`iGranth Hukamnama today failed (${err.message}); falling back to Gurbani Soul`);
       }
     }
-    // Public fallback for Hukamnama if unavailable
+
     try {
-      const res = await fetch("https://api.gurbaninow.com/v2/hukamnama/today");
-      if (res.ok) return await res.json();
-    } catch {
-      // ignore
+      return await gurbanisoulService.getHukamnamaToday();
+    } catch (fallbackErr) {
+      logger.error(`Gurbani Soul Hukamnama today fallback failed: ${fallbackErr.message}`);
+      throw new AppError(
+        "Unable to fetch today's Hukamnama from primary or secondary provider",
+        fallbackErr.statusCode || 502
+      );
     }
-    throw new AppError("Hukamnama endpoint is not supported by the iGranth API", 501);
   }
 
+  // Historical Hukamnama: iGranth primary, Gurbani Soul secondary fallback (never GurbaniNow)
   async getHukamnamaByDate(year, month, day) {
     if (typeof igranthService.getHukamnamaByDate === "function") {
       try {
-        return await igranthService.getHukamnamaByDate(year, month, day);
-      } catch {
-        // Fallback
+        const primary = await igranthService.getHukamnamaByDate(year, month, day);
+        if (isValidHukamnamaPayload(primary)) {
+          return primary;
+        }
+        logger.warn("iGranth Hukamnama by date returned invalid payload; falling back to Gurbani Soul");
+      } catch (err) {
+        logger.warn(`iGranth Hukamnama by date failed (${err.message}); falling back to Gurbani Soul`);
       }
     }
+
     try {
-      const res = await fetch(`https://api.gurbaninow.com/v2/hukamnama/${year}/${month}/${day}`);
-      if (res.ok) return await res.json();
-    } catch {
-      // ignore
+      return await gurbanisoulService.getHukamnamaByDate(year, month, day);
+    } catch (fallbackErr) {
+      logger.error(`Gurbani Soul Hukamnama by date fallback failed: ${fallbackErr.message}`);
+      throw new AppError(
+        "Unable to fetch Hukamnama for requested date from primary or secondary provider",
+        fallbackErr.statusCode || 502
+      );
     }
-    throw new AppError("Historical Hukamnama endpoint is not supported by the iGranth API", 501);
   }
 }
 

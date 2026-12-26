@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import nitnemService, { ALL_BANIS } from "../src/services/nitnem.service.js";
+import igranthService from "../src/services/igranth.service.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -122,7 +123,15 @@ describe("Gurbani Data Integrity & Bani Audit Tests", () => {
   });
 
   test("8. Sunder Gutka fallback returns full catalogue when upstream unavailable", async () => {
-    const res = await nitnemService.getSunderGutka();
-    assert.ok(res.sundergutkas && res.sundergutkas.length >= 17);
+    const origGetSunderGutka = igranthService.getSunderGutka;
+    igranthService.getSunderGutka = async () => {
+      throw new Error("Simulated upstream unavailability");
+    };
+    try {
+      const res = await nitnemService.getSunderGutka();
+      assert.ok(res.sundergutkas && res.sundergutkas.length >= 17);
+    } finally {
+      igranthService.getSunderGutka = origGetSunderGutka;
+    }
   });
 });

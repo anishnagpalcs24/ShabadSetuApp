@@ -749,13 +749,11 @@ export const HomeScreen = ({ navigation }) => {
               accessibilityRole="button"
               accessibilityLabel="Open Today's Hukamnama"
               onPress={() =>
-                showInterstitialAd(() =>
-                  navigation.navigate(
-                    'Hukamnama',
-                    hukamnamaPreview
-                      ? { prefetchedHukamnama: hukamnamaPreview }
-                      : undefined,
-                  ),
+                navigation.navigate(
+                  'Hukamnama',
+                  hukamnamaPreview
+                    ? { prefetchedHukamnama: hukamnamaPreview }
+                    : undefined,
                 )
               }
               style={({ pressed }) => [

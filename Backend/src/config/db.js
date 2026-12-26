@@ -15,7 +15,7 @@ const sslConfig = (isNeon || isProduction) && !isLocalhost
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   ssl: sslConfig,
-  max: parseInt(process.env.DB_POOL_MAX, 10) || (isProduction ? 5 : 20),
+  max: parseInt(process.env.DB_POOL_MAX, 10) || env.DB_POOL_MAX || (isProduction ? 5 : 20),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000
 });
