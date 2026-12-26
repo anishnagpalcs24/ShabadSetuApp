@@ -10,15 +10,23 @@ const VARIANT_MAP = {
   ok: "success",
   processed: "success",
   live: "success",
+  implemented: "success",
+  connected: "success",
 
   pending: "warning",
   created: "warning",
   scheduled: "warning",
   in_progress: "warning",
+  not_configured: "warning",
+  paused: "warning",
   open: "info",
+  planned: "info",
+  production: "info",
   draft: "neutral",
   inactive: "neutral",
   disabled: "neutral",
+  deprecated: "neutral",
+  test: "neutral",
   archived: "neutral",
   cancelled: "neutral",
   ended: "neutral",
@@ -33,6 +41,8 @@ const VARIANT_MAP = {
   error: "danger",
   degraded: "warning",
   unavailable: "danger",
+  unreachable: "danger",
+  publisher_missing: "danger",
 };
 
 export function StatusBadge({ status, label }) {

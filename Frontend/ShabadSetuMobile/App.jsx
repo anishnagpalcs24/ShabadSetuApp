@@ -37,7 +37,21 @@ const devWarn = (...args) => {
   }
 };
 
-import { AD_UNIT_IDS, markAdsInitialized } from './src/ads/adConfig';
+import {
+  areGlobalAdsEnabled,
+  canAcceptDailyImpression,
+  fetchRemoteAdConfig,
+  getPlacementAdUnitId,
+  getRemoteAdConfig,
+  hydrateDailyImpressionCount,
+  isPlacementEnabled,
+  isSpiritualExperienceActive,
+  loadCachedRemoteAdConfig,
+  markAdsInitialized,
+  onAdConfigChange,
+  recordAdImpression,
+  setCurrentAdRoute,
+} from './src/ads/adConfig';
 import {
   initializeInterstitialAds,
 } from './src/ads/InterstitialAdManager';
@@ -62,9 +76,6 @@ import { FONTS, RADII, SPACING } from './src/theme/tokens';
 // ADMOB CONFIGURATION (Test Ads in __DEV__ or Emulator; Live Ads in physical-device Release APK)
 // --------------------------------------------------
 
-const APP_OPEN_AD_UNIT_ID = AD_UNIT_IDS.appOpen;
-
-const APP_OPEN_AD_COOLDOWN = 30 * 60 * 1000;
 const APP_OPEN_AD_MAX_AGE = 4 * 60 * 60 * 1000;
 const APP_OPEN_RETRY_DELAYS_MS = [5000, 15000, 30000];
 
@@ -86,11 +97,9 @@ const getActiveRouteName = state => {
   return route.name || '';
 };
 
-// Do not interrupt active Gurbani reading or listening.
+// Do not interrupt active Gurbani reading, listening, or remote-protected spiritual routes.
 const isAdAllowedOnRoute = routeName => {
-  return !/(reader|audio|paath|player|nitnem|hukamnama)/i.test(
-    routeName || '',
-  );
+  return !isSpiritualExperienceActive(routeName || '');
 };
 
 const appLogo = require('./src/assets/images/logo.png');
@@ -105,6 +114,15 @@ const ShabadSetuShell = ({ adsInitialized }) => {
 
   const [showStartupLogo, setShowStartupLogo] = useState(true);
   const [activeRouteName, setActiveRouteName] = useState('');
+  const [appOpenConfigVersion, setAppOpenConfigVersion] = useState(
+    () => getRemoteAdConfig().configVersion || 1,
+  );
+  const [appOpenUnitId, setAppOpenUnitId] = useState(() =>
+    getPlacementAdUnitId('app_open'),
+  );
+  const [appOpenEnabled, setAppOpenEnabled] = useState(() =>
+    isPlacementEnabled('app_open'),
+  );
 
   const splashOpacity = useRef(new Animated.Value(1)).current;
 
@@ -120,11 +138,23 @@ const ShabadSetuShell = ({ adsInitialized }) => {
   const pendingShowRef = useRef(true);
   const appStateRef = useRef(AppState.currentState);
 
+  useEffect(() => {
+    const unsub = onAdConfigChange(cfg => {
+      setAppOpenConfigVersion(cfg?.configVersion || 1);
+      setAppOpenEnabled(isPlacementEnabled('app_open'));
+      setAppOpenUnitId(getPlacementAdUnitId('app_open'));
+    });
+    return unsub;
+  }, []);
+
   const canShowAppOpenAd =
     adsInitialized &&
+    appOpenEnabled &&
+    areGlobalAdsEnabled() &&
     hydrated &&
     !showStartupLogo &&
-    isAdAllowedOnRoute(activeRouteName);
+    isAdAllowedOnRoute(activeRouteName) &&
+    canAcceptDailyImpression();
 
   // Keep the latest screen eligibility available to ad callbacks.
   const canShowAppOpenAdRef = useRef(false);
@@ -165,15 +195,20 @@ const ShabadSetuShell = ({ adsInitialized }) => {
   // --------------------------------------------------
 
   useEffect(() => {
-    if (!adsInitialized) return undefined;
+    if (!adsInitialized || !appOpenEnabled) return undefined;
 
-    const appOpenAd = AppOpenAd.createForAdRequest(
-      APP_OPEN_AD_UNIT_ID,
-    );
+    const appOpenAd = AppOpenAd.createForAdRequest(appOpenUnitId);
 
     appOpenAdRef.current = appOpenAd;
     let retryAttempt = 0;
     let retryTimer = null;
+
+    const getAppOpenCooldownMs = () => {
+      const mins = Number(
+        getRemoteAdConfig()?.frequencyControls?.appOpenCooldownMinutes ?? 30,
+      );
+      return Math.max(5, mins) * 60 * 1000;
+    };
 
     const clearRetryTimer = () => {
       if (retryTimer) {
@@ -183,6 +218,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
     };
 
     const loadAppOpenAd = () => {
+      if (!isPlacementEnabled('app_open')) return;
       if (
         appOpenAdLoadingRef.current ||
         appOpenAdLoadedRef.current ||
@@ -218,8 +254,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
       // Apply cooldown after the first ad.
       if (
         appOpenAdLastShownAtRef.current > 0 &&
-        Date.now() - appOpenAdLastShownAtRef.current <
-          APP_OPEN_AD_COOLDOWN
+        Date.now() - appOpenAdLastShownAtRef.current < getAppOpenCooldownMs()
       ) {
         pendingShowRef.current = false;
         return;
@@ -229,6 +264,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
       appOpenAdShowingRef.current = true;
       appOpenAdLoadedRef.current = false;
       appOpenAdLastShownAtRef.current = Date.now();
+      recordAdImpression('app_open');
 
       appOpenAd.show().catch(error => {
         devWarn('App Open Ad show failed:', error);
@@ -319,6 +355,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
         appStateRef.current = nextState;
 
         if (returnedToForeground) {
+          fetchRemoteAdConfig().catch(() => {});
           pendingShowRef.current = true;
 
           if (appOpenAdLoadedRef.current) {
@@ -344,7 +381,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
       appOpenAdLoadingRef.current = false;
       appOpenAdShowingRef.current = false;
     };
-  }, [adsInitialized]);
+  }, [adsInitialized, appOpenEnabled, appOpenUnitId, appOpenConfigVersion]);
 
   // Show a pending ad when the startup logo disappears
   // or when the user navigates back to an eligible screen.
@@ -368,10 +405,18 @@ const ShabadSetuShell = ({ adsInitialized }) => {
     }
 
     // Apply cooldown after the first display.
+    const appOpenCooldownMs =
+      Math.max(
+        5,
+        Number(
+          getRemoteAdConfig()?.frequencyControls?.appOpenCooldownMinutes ?? 30,
+        ),
+      ) *
+      60 *
+      1000;
     if (
       appOpenAdLastShownAtRef.current > 0 &&
-      Date.now() - appOpenAdLastShownAtRef.current <
-        APP_OPEN_AD_COOLDOWN
+      Date.now() - appOpenAdLastShownAtRef.current < appOpenCooldownMs
     ) {
       pendingShowRef.current = false;
       return;
@@ -381,6 +426,7 @@ const ShabadSetuShell = ({ adsInitialized }) => {
     appOpenAdShowingRef.current = true;
     appOpenAdLoadedRef.current = false;
     appOpenAdLastShownAtRef.current = Date.now();
+    recordAdImpression('app_open');
 
     ad.show().catch(error => {
       devWarn('App Open Ad show failed:', error);
@@ -432,11 +478,13 @@ const ShabadSetuShell = ({ adsInitialized }) => {
         onReady={() => {
           const initialRoute = getActiveRouteName(navigationRef.getRootState());
           setActiveRouteName(initialRoute);
+          setCurrentAdRoute(initialRoute);
           trackRouteVisit(initialRoute);
         }}
         onStateChange={state => {
           const nextRoute = getActiveRouteName(state);
           setActiveRouteName(nextRoute);
+          setCurrentAdRoute(nextRoute);
           trackRouteVisit(nextRoute);
         }}
       >
@@ -576,6 +624,12 @@ const App = () => {
 
     const initAds = async () => {
       try {
+        await Promise.all([
+          loadCachedRemoteAdConfig().catch(() => null),
+          hydrateDailyImpressionCount().catch(() => null),
+        ]);
+        await fetchRemoteAdConfig().catch(() => null);
+
         if (typeof AdsConsent?.gatherConsent === 'function') {
           await AdsConsent.gatherConsent().catch(consentErr => {
             devWarn('AdMob consent gathering skipped/failed:', consentErr);

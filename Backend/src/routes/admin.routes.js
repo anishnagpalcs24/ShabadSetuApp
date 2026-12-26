@@ -65,6 +65,22 @@ import {
 } from "../middleware/adminAuth.js";
 import { adminHasModuleAccess } from "../constants/adminModules.js";
 import { getAdminAnalytics } from "../controllers/analytics.controller.js";
+import {
+  createAdPlacement,
+  deleteAdPlacement,
+  exportAdsReportsCsv,
+  getAdControls,
+  getAdMobSettings,
+  getAdsCompliance,
+  getAdsOverview,
+  getAdsReports,
+  listAdPlacements,
+  triggerAdMobSync,
+  updateAdControls,
+  updateAdMobSettings,
+  updateAdPlacement,
+  verifyAdsCompliance,
+} from "../controllers/adsManagement.controller.js";
 import AppError from "../utils/app-error.js";
 
 const router = Router();
@@ -142,6 +158,38 @@ router.patch(
   requireModule("distributions"),
   requireRole("super_admin"),
   verifyDistribution
+);
+
+// Ads Management (Google AdMob & Remote Mobile Config)
+router.get("/ads/overview", requireModule("ads_management"), getAdsOverview);
+router.post("/ads/sync", requireModule("ads_management"), triggerAdMobSync);
+router.get("/ads/placements", requireModule("ads_management"), listAdPlacements);
+router.post("/ads/placements", requireModule("ads_management"), createAdPlacement);
+router.patch(
+  "/ads/placements/:id",
+  requireModule("ads_management"),
+  updateAdPlacement
+);
+router.delete(
+  "/ads/placements/:id",
+  requireModule("ads_management"),
+  deleteAdPlacement
+);
+router.get("/ads/controls", requireModule("ads_management"), getAdControls);
+router.put("/ads/controls", requireModule("ads_management"), updateAdControls);
+router.get("/ads/reports", requireModule("ads_management"), getAdsReports);
+router.get(
+  "/ads/reports/export",
+  requireModule("ads_management"),
+  exportAdsReportsCsv
+);
+router.get("/ads/settings", requireModule("ads_management"), getAdMobSettings);
+router.put("/ads/settings", requireModule("ads_management"), updateAdMobSettings);
+router.get("/ads/compliance", requireModule("ads_management"), getAdsCompliance);
+router.post(
+  "/ads/compliance/verify-app-ads",
+  requireModule("ads_management"),
+  verifyAdsCompliance
 );
 
 // Live Stream Management

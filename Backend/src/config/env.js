@@ -65,6 +65,20 @@ const env = {
   FIREBASE_SERVICE_ACCOUNT_JSON:
     process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "",
 
+  ADMOB_CLIENT_ID: process.env.ADMOB_CLIENT_ID || "",
+  ADMOB_CLIENT_SECRET: process.env.ADMOB_CLIENT_SECRET || "",
+  ADMOB_REFRESH_TOKEN: process.env.ADMOB_REFRESH_TOKEN || "",
+  ADMOB_REDIRECT_URI: process.env.ADMOB_REDIRECT_URI || "",
+  ADMOB_PUBLISHER_ID: process.env.ADMOB_PUBLISHER_ID || "pub-1322817830606512",
+  ADMOB_ANDROID_APP_ID:
+    process.env.ADMOB_ANDROID_APP_ID ||
+    "ca-app-pub-1322817830606512~8447015275",
+  ADMOB_IOS_APP_ID:
+    process.env.ADMOB_IOS_APP_ID ||
+    "ca-app-pub-3940256099942544~1458002511",
+  APP_ADS_TXT_URL:
+    process.env.APP_ADS_TXT_URL || "https://shabadsetu.vercel.app/app-ads.txt",
+
   HUKAMNAMA_CHECK_TIMEZONE:
     process.env.HUKAMNAMA_CHECK_TIMEZONE || "Asia/Kolkata",
   HUKAMNAMA_CHECK_HOUR_IST: parseInt(

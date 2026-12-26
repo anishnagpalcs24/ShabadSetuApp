@@ -32,6 +32,13 @@ export const ADMIN_MODULES = [
     superAdminOnly: false,
   },
   {
+    key: "ads_management",
+    label: "Ads Management",
+    group: "Monetization",
+    description: "Manage Google AdMob placements, remote mobile ad controls, reporting, and compliance.",
+    superAdminOnly: false,
+  },
+  {
     key: "live_streams",
     label: "Live Streams",
     group: "Streaming & Media",

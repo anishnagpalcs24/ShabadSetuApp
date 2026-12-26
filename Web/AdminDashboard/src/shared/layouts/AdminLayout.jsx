@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Layers,
   LogOut,
+  Megaphone,
   Menu,
   MessageSquareHeart,
   Moon,
@@ -40,6 +41,12 @@ const NAV_GROUPS = [
     items: [
       { moduleKey: "payments", to: "/payments", label: "Seva Payments", icon: CreditCard },
       { moduleKey: "distributions", to: "/distributions", label: "Seva Distribution", icon: HeartHandshake },
+    ],
+  },
+  {
+    label: "Monetization",
+    items: [
+      { moduleKey: "ads_management", to: "/ads-management", label: "Ads Management", icon: Megaphone },
     ],
   },
   {
