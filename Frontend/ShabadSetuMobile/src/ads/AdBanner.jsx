@@ -6,25 +6,16 @@ import {
   BannerAdSize,
 } from 'react-native-google-mobile-ads';
 import {
-  canAcceptDailyImpression,
-  getPlacementAdUnitId,
+  AD_UNIT_IDS,
   isAdsInitialized,
-  isPlacementEnabled,
-  onAdConfigChange,
   onAdsInitialized,
-  recordAdImpression,
 } from './adConfig';
 
+const adUnitId = AD_UNIT_IDS.banner;
 const RETRY_DELAYS_MS = [4000, 10000, 20000];
 
-const AdBanner = ({ pinned = false, style, placementKey = 'home_banner' }) => {
+const AdBanner = ({ pinned = false, style }) => {
   const [sdkReady, setSdkReady] = useState(isAdsInitialized);
-  const [placementEnabled, setPlacementEnabled] = useState(
-    () => isPlacementEnabled(placementKey) && canAcceptDailyImpression(),
-  );
-  const [adUnitId, setAdUnitId] = useState(() =>
-    getPlacementAdUnitId(placementKey),
-  );
   const [bannerAttempt, setBannerAttempt] = useState(0);
   const [adLoaded, setAdLoaded] = useState(false);
   const retryTimerRef = useRef(null);
@@ -50,24 +41,7 @@ const AdBanner = ({ pinned = false, style, placementKey = 'home_banner' }) => {
     });
   }, [sdkReady]);
 
-  useEffect(() => {
-    const syncPlacement = () => {
-      if (!mountedRef.current) return;
-      const enabled =
-        isPlacementEnabled(placementKey) && canAcceptDailyImpression();
-      const unit = getPlacementAdUnitId(placementKey);
-      setPlacementEnabled(enabled);
-      setAdUnitId(unit);
-      if (!enabled && retryTimerRef.current) {
-        clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = null;
-      }
-    };
-    syncPlacement();
-    return onAdConfigChange(syncPlacement);
-  }, [placementKey]);
-
-  if (!sdkReady || !placementEnabled) {
+  if (!sdkReady) {
     return null;
   }
 
@@ -81,7 +55,7 @@ const AdBanner = ({ pinned = false, style, placementKey = 'home_banner' }) => {
       ]}
     >
       <BannerAd
-        key={`banner-${placementKey}-${adUnitId}-${bannerAttempt}`}
+        key={`banner-${bannerAttempt}`}
         unitId={adUnitId}
         size={
           pinned
@@ -90,7 +64,6 @@ const AdBanner = ({ pinned = false, style, placementKey = 'home_banner' }) => {
         }
         maxHeight={pinned ? 70 : undefined}
         onAdLoaded={() => {
-          recordAdImpression('banner');
           if (mountedRef.current) {
             setAdLoaded(true);
           }

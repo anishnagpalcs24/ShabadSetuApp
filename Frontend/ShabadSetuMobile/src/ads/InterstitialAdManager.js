@@ -2,21 +2,12 @@ import {
   InterstitialAd,
   AdEventType,
 } from 'react-native-google-mobile-ads';
-import {
-  canShowSessionInterstitial,
-  getPlacementAdUnitId,
-  getRemoteAdConfig,
-  isPlacementEnabled,
-  isSpiritualExperienceActive,
-  onAdConfigChange,
-  recordAdImpression,
-} from './adConfig';
+import { AD_UNIT_IDS } from './adConfig';
 
 const RETRY_DELAYS_MS = [5000, 15000, 30000];
-const PLACEMENT_KEY = 'interstitial_nav';
+const INTERSTITIAL_COOLDOWN_MS = 120 * 1000;
 
 let interstitial = null;
-let interstitialUnitId = null;
 let isLoaded = false;
 let isLoading = false;
 let isShowing = false;
@@ -24,7 +15,6 @@ let pendingAction = null;
 let retryAttempt = 0;
 let retryTimer = null;
 let lastShownAt = 0;
-let configUnsubscribe = null;
 
 const logDevWarning = (...args) => {
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
@@ -46,24 +36,12 @@ const flushPendingAction = () => {
   action();
 };
 
-const resetInterstitialInstance = () => {
-  clearRetryTimer();
-  interstitial = null;
-  interstitialUnitId = null;
-  isLoaded = false;
-  isLoading = false;
-};
-
 const ensureInterstitialInstance = () => {
-  const targetUnitId = getPlacementAdUnitId(PLACEMENT_KEY);
-  if (interstitial && interstitialUnitId === targetUnitId) {
-    return interstitial;
-  }
+  if (interstitial) return interstitial;
 
-  resetInterstitialInstance();
-  interstitialUnitId = targetUnitId;
-
-  const instance = InterstitialAd.createForAdRequest(targetUnitId);
+  const instance = InterstitialAd.createForAdRequest(
+    AD_UNIT_IDS.interstitial,
+  );
 
   instance.addAdEventListener(AdEventType.LOADED, () => {
     clearRetryTimer();
@@ -86,11 +64,7 @@ const ensureInterstitialInstance = () => {
       flushPendingAction();
     }
 
-    if (
-      isPlacementEnabled(PLACEMENT_KEY) &&
-      retryAttempt < RETRY_DELAYS_MS.length &&
-      !retryTimer
-    ) {
+    if (retryAttempt < RETRY_DELAYS_MS.length && !retryTimer) {
       const delay = RETRY_DELAYS_MS[retryAttempt];
       retryAttempt += 1;
       retryTimer = setTimeout(() => {
@@ -107,9 +81,7 @@ const ensureInterstitialInstance = () => {
     isShowing = false;
     lastShownAt = Date.now();
     flushPendingAction();
-    if (isPlacementEnabled(PLACEMENT_KEY)) {
-      loadInterstitialAd();
-    }
+    loadInterstitialAd();
   });
 
   interstitial = instance;
@@ -117,7 +89,6 @@ const ensureInterstitialInstance = () => {
 };
 
 const loadInterstitialAd = () => {
-  if (!isPlacementEnabled(PLACEMENT_KEY)) return;
   if (isLoaded || isLoading || isShowing) return;
   clearRetryTimer();
 
@@ -126,57 +97,23 @@ const loadInterstitialAd = () => {
   ad.load();
 };
 
-const getCooldownMs = () => {
-  const sec = Number(
-    getRemoteAdConfig()?.frequencyControls?.minInterstitialIntervalSeconds ??
-      120,
-  );
-  return Math.max(30, sec) * 1000;
-};
-
-// Start preloading after AdMob SDK initialization and keep synced with remote ad controls.
+// Start preloading after AdMob SDK initialization.
 export const initializeInterstitialAds = () => {
   retryAttempt = 0;
-  if (!configUnsubscribe) {
-    configUnsubscribe = onAdConfigChange(() => {
-      if (!isPlacementEnabled(PLACEMENT_KEY)) {
-        clearRetryTimer();
-        isLoaded = false;
-        isLoading = false;
-        return;
-      }
-      const nextUnit = getPlacementAdUnitId(PLACEMENT_KEY);
-      if (interstitialUnitId && interstitialUnitId !== nextUnit) {
-        resetInterstitialInstance();
-      }
-      loadInterstitialAd();
-    });
-  }
   loadInterstitialAd();
 };
 
-// Show interstitial if allowed & ready, otherwise execute navigation action immediately.
-export const showInterstitialAd = (action, options = {}) => {
+// Show interstitial if ready, otherwise execute navigation action immediately.
+export const showInterstitialAd = action => {
   if (typeof action !== 'function') return;
+
+  const ad = ensureInterstitialInstance();
 
   // Avoid overlapping ad requests.
   if (isShowing || pendingAction) return;
 
-  // Respect global ad toggle, maintenance pause, placement toggle, spiritual UX & caps.
-  if (
-    !isPlacementEnabled(PLACEMENT_KEY) ||
-    isSpiritualExperienceActive(options.routeName) ||
-    !canShowSessionInterstitial()
-  ) {
-    action();
-    return;
-  }
-
-  const ad = ensureInterstitialInstance();
-  const cooldownMs = getCooldownMs();
-
   // Enforce minimum cooldown between interstitials to protect UX and comply with AdMob policies.
-  if (lastShownAt > 0 && Date.now() - lastShownAt < cooldownMs) {
+  if (lastShownAt > 0 && Date.now() - lastShownAt < INTERSTITIAL_COOLDOWN_MS) {
     action();
     loadInterstitialAd();
     return;
@@ -193,7 +130,6 @@ export const showInterstitialAd = (action, options = {}) => {
   isLoaded = false;
   isShowing = true;
   lastShownAt = Date.now();
-  recordAdImpression('interstitial');
 
   Promise.resolve(ad.show()).catch(error => {
     logDevWarning('Interstitial Ad presentation error:', error);

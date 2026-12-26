@@ -10,7 +10,6 @@ import DashboardPage from "./features/dashboard/ui/DashboardPage.jsx";
 import AnalyticsPage from "./features/analytics/ui/AnalyticsPage.jsx";
 import PaymentsPage from "./features/payments/ui/PaymentsPage.jsx";
 import DistributionsPage from "./features/distributions/ui/DistributionsPage.jsx";
-import AdsManagementPage from "./features/adsManagement/ui/AdsManagementPage.jsx";
 import LiveStreamsPage from "./features/liveStreams/ui/LiveStreamsPage.jsx";
 import NotificationsPage from "./features/notifications/ui/NotificationsPage.jsx";
 import ContentPage from "./features/content/ui/ContentPage.jsx";
@@ -108,14 +107,6 @@ function PortalRoutes() {
             element={
               <ModuleRoute moduleKey="distributions">
                 <DistributionsPage />
-              </ModuleRoute>
-            }
-          />
-          <Route
-            path="/ads-management"
-            element={
-              <ModuleRoute moduleKey="ads_management">
-                <AdsManagementPage />
               </ModuleRoute>
             }
           />

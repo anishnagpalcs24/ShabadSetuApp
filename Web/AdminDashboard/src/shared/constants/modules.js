@@ -32,14 +32,6 @@ export const PORTAL_MODULES = [
     superAdminOnly: false,
   },
   {
-    key: "ads_management",
-    label: "Ads Management",
-    route: "/ads-management",
-    group: "Monetization",
-    description: "Manage Google AdMob placements, remote mobile controls, reporting, and compliance.",
-    superAdminOnly: false,
-  },
-  {
     key: "live_streams",
     label: "Live Streams",
     route: "/live-streams",
