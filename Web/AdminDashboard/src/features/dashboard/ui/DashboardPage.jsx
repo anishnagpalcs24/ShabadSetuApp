@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -5,6 +6,7 @@ import {
   BellRing,
   CalendarDays,
   CheckCircle2,
+  Clock,
   HandCoins,
   MessageSquareHeart,
   Radio,
@@ -16,6 +18,7 @@ import {
 } from "lucide-react";
 import useAuth from "../../authentication/hooks/useAuth.js";
 import useDashboard from "../hooks/useDashboard.js";
+import apiRequest from "../../../shared/services/apiClient.js";
 import PageHero from "../../../shared/components/PageHero.jsx";
 import StatCard from "../../../shared/components/StatCard.jsx";
 import TrendBarChart from "../../../shared/components/Charts.jsx";
@@ -31,9 +34,47 @@ import {
 export function DashboardPage() {
   const { isSuperAdmin, hasModule } = useAuth();
   const { days, setDays, data, loading, error, reload } = useDashboard(30);
+  const [liveMetrics, setLiveMetrics] = useState(null);
   const kpis = data?.kpis || {};
   const apiHealth = data?.apiHealth || {};
   const breakdowns = data?.breakdowns || {};
+
+  useEffect(() => {
+    if (!isSuperAdmin) {
+      setLiveMetrics(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const pollLiveUsers = async () => {
+      try {
+        const res = await apiRequest("/admin/live-users");
+        if (!cancelled && res && typeof res.liveUsersNow === "number") {
+          setLiveMetrics({
+            liveUsers: res.liveUsers ?? res.liveUsersNow,
+            activeDevices: res.activeDevices ?? 0,
+            totalRegisteredDevices: res.totalRegisteredDevices ?? 0,
+            lastUpdated: res.lastUpdated || new Date().toISOString(),
+          });
+        }
+      } catch {
+        // ignore transient poll failure
+      }
+    };
+
+    pollLiveUsers();
+    const timer = window.setInterval(pollLiveUsers, 20_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isSuperAdmin]);
+
+  const liveUsersValue = liveMetrics?.liveUsers ?? kpis.liveUsers ?? kpis.liveUsersNow;
+  const activeDevicesValue = liveMetrics?.activeDevices ?? kpis.activeDevices;
+  const totalRegisteredDevicesValue =
+    liveMetrics?.totalRegisteredDevices ?? kpis.totalRegisteredDevices;
+  const liveLastUpdated = liveMetrics?.lastUpdated ?? kpis.liveUsersLastUpdated;
 
   return (
     <div className="stack">
@@ -117,23 +158,60 @@ export function DashboardPage() {
       </div>
 
       <div className="stats-grid">
-        <StatCard
-          title="Live Users Now (15m)"
-          value={loading ? "—" : formatNumber(kpis.liveUsersNow)}
-          subtitle="Unique active actors in last 15 minutes"
-          icon={Activity}
-        />
+        {isSuperAdmin ? (
+          <>
+            <StatCard
+              title="Live Users"
+              value={
+                loading && liveUsersValue == null
+                  ? "—"
+                  : formatNumber(liveUsersValue)
+              }
+              subtitle="Unique users currently active"
+              icon={Activity}
+            />
+            <StatCard
+              title="Active Devices"
+              value={
+                loading && activeDevicesValue == null
+                  ? "—"
+                  : formatNumber(activeDevicesValue)
+              }
+              subtitle="Devices currently active in app"
+              icon={Smartphone}
+            />
+            <StatCard
+              title="Total Registered Devices"
+              value={
+                loading && totalRegisteredDevicesValue == null
+                  ? "—"
+                  : formatNumber(totalRegisteredDevicesValue)
+              }
+              subtitle={`FCM push ready: ${formatNumber(kpis.fcmReadyDevices)}`}
+              icon={Smartphone}
+            />
+            <StatCard
+              title="Last Updated"
+              value={
+                liveLastUpdated ? formatDateTime(liveLastUpdated) : "—"
+              }
+              subtitle="Auto-refreshes every 20s"
+              icon={Clock}
+            />
+          </>
+        ) : (
+          <StatCard
+            title="Total Registered Devices"
+            value={loading ? "—" : formatNumber(kpis.totalRegisteredDevices)}
+            subtitle={`FCM push ready: ${formatNumber(kpis.fcmReadyDevices)}`}
+            icon={Smartphone}
+          />
+        )}
         <StatCard
           title="Total Registered Users"
           value={loading ? "—" : formatNumber(kpis.totalRegisteredUsers ?? kpis.totalUsers)}
           subtitle={`New in last ${days}d: ${formatNumber(kpis.newUsers)}`}
           icon={Users}
-        />
-        <StatCard
-          title="Registered Devices"
-          value={loading ? "—" : formatNumber(kpis.totalRegisteredDevices)}
-          subtitle={`FCM push ready: ${formatNumber(kpis.fcmReadyDevices)}`}
-          icon={Smartphone}
         />
         <StatCard
           title="DAU / WAU / MAU"

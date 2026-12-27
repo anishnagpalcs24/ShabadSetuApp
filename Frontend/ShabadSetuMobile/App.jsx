@@ -49,7 +49,15 @@ import {
 
 import { ReaderProvider } from './src/context/ReaderContext';
 import { AudioPlayerProvider } from './src/context/AudioPlayerContext';
-import { NotificationProvider } from './src/context/NotificationContext';
+import {
+  NotificationProvider,
+  useNotifications,
+} from './src/context/NotificationContext';
+import { AppUpdateModal } from './src/components/AppUpdateModal';
+import {
+  checkPlayStoreUpdateAvailable,
+  startPlayStoreUpdate,
+} from './src/services/inAppUpdateService';
 import {
   attachAppLifecycleAnalytics,
   trackRouteVisit,
@@ -102,9 +110,16 @@ const appLogo = require('./src/assets/images/logo.png');
 const ShabadSetuShell = ({ adsInitialized }) => {
   const { isDark, amritvelaMode, colors, hydrated } =
     useUserPreferences();
+  const { runtimeConfig } = useNotifications();
 
   const [showStartupLogo, setShowStartupLogo] = useState(true);
   const [activeRouteName, setActiveRouteName] = useState('');
+  const [updateModalVisible, setUpdateModalVisible] = useState(false);
+  const [updateStarting, setUpdateStarting] = useState(false);
+
+  const sessionUpdateHandledRef = useRef(false);
+  const updateCleanupRef = useRef(null);
+  const updatePolicy = runtimeConfig?.app_update_policy || null;
 
   const splashOpacity = useRef(new Animated.Value(1)).current;
 
@@ -393,6 +408,71 @@ const ShabadSetuShell = ({ adsInitialized }) => {
   }, [canShowAppOpenAd]);
 
   // --------------------------------------------------
+  // GOOGLE PLAY IN-APP UPDATES (LAUNCH & FOREGROUND RESUME)
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (!hydrated || showStartupLogo) return undefined;
+    if (updatePolicy?.enabled === false) return undefined;
+
+    let active = true;
+
+    const evaluatePlayUpdate = async () => {
+      if (!active || sessionUpdateHandledRef.current || updateModalVisible) {
+        return;
+      }
+      const check = await checkPlayStoreUpdateAvailable();
+      if (!active || !check?.available || sessionUpdateHandledRef.current) {
+        return;
+      }
+      sessionUpdateHandledRef.current = true;
+      setUpdateModalVisible(true);
+    };
+
+    evaluatePlayUpdate();
+
+    const sub = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') {
+        evaluatePlayUpdate();
+      }
+    });
+
+    return () => {
+      active = false;
+      sub?.remove?.();
+    };
+  }, [hydrated, showStartupLogo, updatePolicy?.enabled, updateModalVisible]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof updateCleanupRef.current === 'function') {
+        updateCleanupRef.current();
+        updateCleanupRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleUpdateLater = () => {
+    sessionUpdateHandledRef.current = true;
+    setUpdateModalVisible(false);
+  };
+
+  const handleUpdateNow = async () => {
+    setUpdateStarting(true);
+    try {
+      const flowType =
+        updatePolicy?.updateType === 'immediate' ? 'immediate' : 'flexible';
+      const outcome = await startPlayStoreUpdate({ updateType: flowType });
+      if (typeof outcome?.cleanup === 'function') {
+        updateCleanupRef.current = outcome.cleanup;
+      }
+      setUpdateModalVisible(false);
+    } finally {
+      setUpdateStarting(false);
+    }
+  };
+
+  // --------------------------------------------------
   // NAVIGATION THEME
   // --------------------------------------------------
 
@@ -442,6 +522,14 @@ const ShabadSetuShell = ({ adsInitialized }) => {
       >
         <AppNavigator />
       </NavigationContainer>
+
+      <AppUpdateModal
+        visible={updateModalVisible}
+        message={updatePolicy?.message || ''}
+        busy={updateStarting}
+        onUpdateNow={handleUpdateNow}
+        onLater={handleUpdateLater}
+      />
 
       {/* STARTUP LOGO */}
       {showStartupLogo && (

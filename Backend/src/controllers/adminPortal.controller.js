@@ -6,13 +6,18 @@ import { sendSuccess } from "../utils/api-response.js";
 
 export const getLiveUsersCount = async (req, res, next) => {
   try {
-    const liveUsersNow = await analyticsService.getLiveUsersNow({
-      windowMinutes: 15,
-    });
+    const summary = await analyticsService.getLiveUsersSummary();
     return sendSuccess(res, {
       statusCode: 200,
       message: "Live users count fetched",
-      data: { liveUsersNow, windowMinutes: 15 },
+      data: {
+        liveUsers: summary.liveUsers,
+        liveUsersNow: summary.liveUsers,
+        activeDevices: summary.activeDevices,
+        totalRegisteredDevices: summary.totalRegisteredDevices,
+        ttlSeconds: summary.ttlSeconds,
+        lastUpdated: summary.lastUpdated,
+      },
     });
   } catch (error) {
     next(error);
@@ -247,6 +252,38 @@ export const cancelBulkNotifications = async (req, res, next) => {
     return sendSuccess(res, {
       statusCode: 200,
       message: `${result.cancelledCount} scheduled notification(s) cancelled`,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAdminNotification = async (req, res, next) => {
+  try {
+    const deleted = await notificationService.deleteNotification(req.params.id, {
+      admin: req.admin,
+      ipAddress: req.ip,
+    });
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: "Notification deleted",
+      data: { notification: deleted },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteBulkNotifications = async (req, res, next) => {
+  try {
+    const result = await notificationService.deleteBulkNotifications(
+      req.body?.ids,
+      { admin: req.admin, ipAddress: req.ip }
+    );
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: `${result.deletedCount} notification(s) deleted`,
       data: result,
     });
   } catch (error) {

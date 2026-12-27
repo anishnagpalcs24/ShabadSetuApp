@@ -439,6 +439,66 @@ export const notificationService = {
     return { cancelledCount: rows.length, cancelledIds: rows.map((r) => r.id) };
   },
 
+  async deleteNotification(id, { admin = null, ipAddress = null } = {}) {
+    const { rows } = await db.query(
+      `
+      DELETE FROM notifications
+      WHERE id = $1
+      RETURNING id, title, status
+      `,
+      [id]
+    );
+    if (!rows[0]) {
+      throw new AppError("Notification not found.", 404);
+    }
+    if (admin) {
+      await recordAdminAudit({
+        adminId: admin.id,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "notification.deleted",
+        targetType: "notification",
+        targetId: id,
+        details: { title: rows[0].title, previousStatus: rows[0].status },
+        ipAddress,
+      });
+    }
+    return rows[0];
+  },
+
+  async deleteBulkNotifications(ids = [], { admin = null, ipAddress = null } = {}) {
+    const cleanIds = Array.from(
+      new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || "").trim()).filter(Boolean))
+    );
+    if (cleanIds.length === 0) {
+      throw new AppError("Select at least one notification to delete.", 400);
+    }
+
+    const { rows } = await db.query(
+      `
+      DELETE FROM notifications
+      WHERE id = ANY($1::uuid[])
+      RETURNING id, title
+      `,
+      [cleanIds]
+    );
+
+    if (admin && rows.length > 0) {
+      await recordAdminAudit({
+        adminId: admin.id,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "notification.bulk_deleted",
+        targetType: "notification",
+        targetId: `${rows.length}_items`,
+        details: { ids: rows.map((r) => r.id) },
+        ipAddress,
+      });
+    }
+
+    return { deletedCount: rows.length, deletedIds: rows.map((r) => r.id) };
+  },
+
   async getAdminNotificationContext() {
     const [settingsRes, logsRes] = await Promise.all([
       db.query(

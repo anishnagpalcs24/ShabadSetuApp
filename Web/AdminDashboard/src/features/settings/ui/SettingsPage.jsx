@@ -16,10 +16,14 @@ export function SettingsPage() {
 
   const [devSharePct, setDevSharePct] = useState(30);
   const [allocNotes, setAllocNotes] = useState("");
+  const [updatePopupEnabled, setUpdatePopupEnabled] = useState(true);
+  const [updateType, setUpdateType] = useState("flexible");
+  const [updateMessage, setUpdateMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState({ type: "", text: "" });
 
   const sevaAlloc = data?.settings?.seva_allocation;
+  const appUpdatePolicy = data?.settings?.app_update_policy;
   const health = data?.serviceHealth || {};
 
   useEffect(() => {
@@ -28,6 +32,37 @@ export function SettingsPage() {
       setAllocNotes(sevaAlloc.notes || "");
     }
   }, [sevaAlloc]);
+
+  useEffect(() => {
+    if (appUpdatePolicy) {
+      setUpdatePopupEnabled(appUpdatePolicy.enabled !== false);
+      setUpdateType(
+        appUpdatePolicy.updateType === "immediate" ? "immediate" : "flexible"
+      );
+      setUpdateMessage(appUpdatePolicy.message || "");
+    }
+  }, [appUpdatePolicy]);
+
+  const handleSaveUpdatePolicy = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await settingsService.updateSetting("app_update_policy", {
+        enabled: Boolean(updatePopupEnabled),
+        updateType: updateType === "immediate" ? "immediate" : "flexible",
+        message: updateMessage.trim(),
+      });
+      setNotice({
+        type: "success",
+        text: "Automatic App Update Popup settings saved cleanly.",
+      });
+      reload();
+    } catch (err) {
+      setNotice({ type: "error", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSaveAllocation = async (e) => {
     e.preventDefault();
@@ -147,6 +182,64 @@ export function SettingsPage() {
           </ul>
         </section>
       </div>
+
+      {/* Automatic App Update Popup Policy */}
+      <section className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">Automatic App Update Popup (Android)</h2>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            Google Play In-App Updates API determines actual update availability
+          </span>
+        </div>
+
+        <form onSubmit={handleSaveUpdatePolicy} className="stack">
+          <label className="row" style={{ fontSize: 13.5, fontWeight: 600 }}>
+            <input
+              type="checkbox"
+              checked={updatePopupEnabled}
+              onChange={(e) => setUpdatePopupEnabled(e.target.checked)}
+            />
+            <span>Enable Automatic Update Popup in ShabadSetu Mobile</span>
+          </label>
+
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="update-flow-type">Update Type</label>
+              <select
+                id="update-flow-type"
+                className="select"
+                value={updateType}
+                onChange={(e) => setUpdateType(e.target.value)}
+              >
+                <option value="flexible">
+                  Flexible (User can keep using app while downloading)
+                </option>
+                <option value="immediate">
+                  Immediate (Full-screen critical update flow)
+                </option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="update-policy-msg">
+                Optional Announcement Message
+              </label>
+              <input
+                id="update-policy-msg"
+                className="input"
+                placeholder="Update now to enjoy the latest improvements and features."
+                value={updateMessage}
+                onChange={(e) => setUpdateMessage(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              Save Update Settings
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* System Integrations & Environment Status (non-secret) */}
       <section className="card">

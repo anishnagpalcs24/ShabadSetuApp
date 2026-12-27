@@ -6,6 +6,9 @@ const IST_TZ = "Asia/Kolkata";
 const ALLOWED_EVENTS = new Set([
   "app_open",
   "session_start",
+  "session_end",
+  "app_background",
+  "heartbeat",
   "registration",
   "feature_view",
   "gurbani_read",
@@ -16,6 +19,11 @@ const ALLOWED_EVENTS = new Set([
   "seva_open",
   "notification_open",
 ]);
+
+const DEFAULT_LIVE_USER_TTL_SECONDS = Math.min(
+  Math.max(Number(process.env.LIVE_USER_TTL_SECONDS) || 90, 30),
+  600
+);
 
 function formatIstYmd(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -249,24 +257,59 @@ export const analyticsService = {
     return insertRes.rows[0];
   },
 
-  async getLiveUsersNow({ windowMinutes = 15 } = {}) {
-    const mins = Math.min(Math.max(Number(windowMinutes) || 15, 1), 60);
+  async getLiveUsersSummary({ ttlSeconds = DEFAULT_LIVE_USER_TTL_SECONDS } = {}) {
+    const ttl = Math.min(Math.max(Number(ttlSeconds) || DEFAULT_LIVE_USER_TTL_SECONDS, 30), 600);
     const { rows } = await db.query(
       `
-      SELECT COUNT(DISTINCT actor_id)::int AS live_users
-      FROM (
-        SELECT actor_key AS actor_id
-        FROM user_activity_events
-        WHERE occurred_at >= CURRENT_TIMESTAMP - ($1 || ' minutes')::interval
-        UNION
-        SELECT COALESCE('user:' || user_id::text, 'device:' || device_id) AS actor_id
-        FROM mobile_devices
-        WHERE last_seen_at >= CURRENT_TIMESTAMP - ($1 || ' minutes')::interval
-      ) live_actors
+      WITH recent_events AS (
+        SELECT DISTINCT ON (
+          COALESCE(NULLIF(BTRIM(e.device_id), ''), e.actor_key),
+          COALESCE(NULLIF(BTRIM(e.session_id), ''), 'default')
+        )
+          e.actor_key,
+          e.user_id,
+          NULLIF(BTRIM(e.device_id), '') AS device_id,
+          e.event_type,
+          e.occurred_at
+        FROM user_activity_events e
+        WHERE e.occurred_at >= CURRENT_TIMESTAMP - ($1 || ' seconds')::interval
+        ORDER BY
+          COALESCE(NULLIF(BTRIM(e.device_id), ''), e.actor_key),
+          COALESCE(NULLIF(BTRIM(e.session_id), ''), 'default'),
+          e.occurred_at DESC,
+          e.id DESC
+      ),
+      active_sessions AS (
+        SELECT
+          re.actor_key,
+          COALESCE(re.user_id, md.user_id) AS resolved_user_id,
+          COALESCE(re.device_id, re.actor_key) AS device_key
+        FROM recent_events re
+        LEFT JOIN mobile_devices md
+          ON re.device_id IS NOT NULL AND md.device_id = re.device_id
+        WHERE re.event_type NOT IN ('app_background', 'session_end')
+      )
+      SELECT
+        COUNT(DISTINCT COALESCE('user:' || resolved_user_id::text, 'device:' || device_key))::int AS live_users,
+        COUNT(DISTINCT device_key)::int AS active_devices,
+        (SELECT COUNT(*)::int FROM mobile_devices) AS total_registered_devices
+      FROM active_sessions
       `,
-      [mins]
+      [ttl]
     );
-    return Number(rows[0]?.live_users || 0);
+    const row = rows[0] || {};
+    return {
+      liveUsers: Number(row.live_users || 0),
+      activeDevices: Number(row.active_devices || 0),
+      totalRegisteredDevices: Number(row.total_registered_devices || 0),
+      ttlSeconds: ttl,
+      lastUpdated: new Date().toISOString(),
+    };
+  },
+
+  async getLiveUsersNow({ ttlSeconds = DEFAULT_LIVE_USER_TTL_SECONDS } = {}) {
+    const summary = await this.getLiveUsersSummary({ ttlSeconds });
+    return summary.liveUsers;
   },
 
   async getOverviewSnapshots(now = new Date()) {
@@ -278,7 +321,7 @@ export const analyticsService = {
     const prevWeekEndIst = addDaysYmd(weekStartIst, -1);
     const prevWeekStartIst = addDaysYmd(prevWeekEndIst, -6);
 
-    const [usersRes, activityRes, deviceFallbackRes, liveUsersNow] = await Promise.all([
+    const [usersRes, activityRes, deviceFallbackRes, liveSummary] = await Promise.all([
       db.query(
         `
         SELECT
@@ -315,7 +358,13 @@ export const analyticsService = {
         `,
         [todayIst, wauStartIst, mauStartIst]
       ),
-      this.getLiveUsersNow({ windowMinutes: 15 }).catch(() => 0),
+      this.getLiveUsersSummary().catch(() => ({
+        liveUsers: 0,
+        activeDevices: 0,
+        totalRegisteredDevices: 0,
+        ttlSeconds: DEFAULT_LIVE_USER_TTL_SECONDS,
+        lastUpdated: new Date().toISOString(),
+      })),
     ]);
 
     const u = usersRes.rows[0] || {};
@@ -330,7 +379,9 @@ export const analyticsService = {
     return {
       timezone: IST_TZ,
       todayIst,
-      liveUsersNow: Number(liveUsersNow || 0),
+      liveUsersNow: Number(liveSummary?.liveUsers || 0),
+      activeDevices: Number(liveSummary?.activeDevices || 0),
+      liveUsersLastUpdated: liveSummary?.lastUpdated || new Date().toISOString(),
       totalRegisteredUsers: Number(u.total_registered_users || 0),
       totalActiveUsers,
       dau,

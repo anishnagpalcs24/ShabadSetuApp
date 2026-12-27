@@ -4,6 +4,7 @@ import { getOrCreateDeviceId } from './notificationsService';
 
 const SESSION_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const FEATURE_THROTTLE_MS = 15000;
+export const DEFAULT_HEARTBEAT_INTERVAL_MS = 30000;
 
 let activeSessionId = null;
 let lastActivityAt = 0;
@@ -122,26 +123,68 @@ export async function trackRouteVisit(routeName) {
   }
 }
 
-export function attachAppLifecycleAnalytics() {
+export function attachAppLifecycleAnalytics({
+  heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS,
+} = {}) {
+  const safeIntervalMs = Math.max(Number(heartbeatIntervalMs) || DEFAULT_HEARTBEAT_INTERVAL_MS, 10000);
+  let heartbeatTimer = null;
+  let disposed = false;
+
+  const stopHeartbeat = () => {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  };
+
+  const startHeartbeat = () => {
+    if (disposed || heartbeatTimer) {
+      return;
+    }
+    heartbeatTimer = setInterval(() => {
+      if (disposed || AppState.currentState !== 'active') {
+        return;
+      }
+      trackAppSessionEvent('heartbeat', 'Home').catch(() => {});
+    }, safeIntervalMs);
+  };
+
   trackAppSessionEvent('session_start', 'Home').catch(() => {});
+  if (AppState.currentState === 'active') {
+    startHeartbeat();
+  }
 
   let previousState = AppState.currentState;
   const sub = AppState.addEventListener('change', nextState => {
+    if (disposed) {
+      return;
+    }
     if (
       (previousState === 'background' || previousState === 'inactive') &&
       nextState === 'active'
     ) {
       trackAppSessionEvent('app_open', 'Home').catch(() => {});
+      startHeartbeat();
+    } else if (
+      previousState === 'active' &&
+      (nextState === 'background' || nextState === 'inactive')
+    ) {
+      stopHeartbeat();
+      trackAppSessionEvent('app_background', 'Home').catch(() => {});
     }
     previousState = nextState;
   });
 
   return () => {
+    disposed = true;
+    stopHeartbeat();
     sub?.remove?.();
+    trackAppSessionEvent('session_end', 'Home').catch(() => {});
   };
 }
 
 export default {
+  DEFAULT_HEARTBEAT_INTERVAL_MS,
   trackAppSessionEvent,
   trackRouteVisit,
   attachAppLifecycleAnalytics,

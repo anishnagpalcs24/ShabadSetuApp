@@ -19,4 +19,15 @@ const trackLimiter = rateLimit({
 // POST /api/v1/analytics/track
 router.post("/track", trackLimiter, optionalAuthenticate, trackMobileActivity);
 
+// POST /api/v1/analytics/heartbeat
+router.post(
+  "/heartbeat",
+  trackLimiter,
+  optionalAuthenticate,
+  (req, res, next) => {
+    req.body = { ...(req.body || {}), eventType: req.body?.eventType || "heartbeat" };
+    return trackMobileActivity(req, res, next);
+  }
+);
+
 export default router;

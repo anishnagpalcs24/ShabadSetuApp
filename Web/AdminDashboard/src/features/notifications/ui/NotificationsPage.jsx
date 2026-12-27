@@ -61,6 +61,8 @@ export function NotificationsPage() {
   const [deviceSearch, setDeviceSearch] = useState("");
   const [devicePushState, setDevicePushState] = useState("");
   const [confirmClearDevice, setConfirmClearDevice] = useState(null);
+  const [confirmDeleteNotif, setConfirmDeleteNotif] = useState(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   // Modals
   const [composeOpen, setComposeOpen] = useState(false);
@@ -75,9 +77,8 @@ export function NotificationsPage() {
   const [targetAudience, setTargetAudience] = useState("all");
   const [targetEmail, setTargetEmail] = useState("");
   const [actionRoute, setActionRoute] = useState("Notifications");
+  const [deliveryMode, setDeliveryMode] = useState("now");
   const [scheduledFor, setScheduledFor] = useState("");
-  const [retentionPreset, setRetentionPreset] = useState("7d");
-  const [customExpiresAt, setCustomExpiresAt] = useState("");
   const [testToken, setTestToken] = useState(admin?.test_fcm_token || "");
 
   // Scheduler config state
@@ -161,58 +162,38 @@ export function NotificationsPage() {
     });
   }, [items, searchTerm, statusFilter]);
 
-  const resolveExpiresAt = (isTest = false) => {
-    if (retentionPreset === "never") return null;
-    if (retentionPreset === "custom") {
-      return customExpiresAt ? new Date(customExpiresAt).toISOString() : null;
-    }
-    const hours = RETENTION_HOURS[retentionPreset] ?? 168;
+  const resolveDefaultExpiresAt = (isTest = false) => {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const isScheduled = !isTest && deliveryMode === "schedule" && scheduledFor;
     const baseMs =
-      !isTest && scheduledFor && !Number.isNaN(new Date(scheduledFor).getTime())
+      isScheduled && !Number.isNaN(new Date(scheduledFor).getTime())
         ? new Date(scheduledFor).getTime()
         : Date.now();
-    return new Date(baseMs + hours * 60 * 60 * 1000).toISOString();
+    return new Date(baseMs + sevenDaysMs).toISOString();
   };
 
-  const validateRetention = (isTest = false) => {
-    if (retentionPreset !== "custom") return true;
-    if (!customExpiresAt) {
-      toast.error("Please select a custom expiry date & time, or choose a preset.");
-      return false;
-    }
-    const expMs = new Date(customExpiresAt).getTime();
-    const baseMs =
-      !isTest && scheduledFor && !Number.isNaN(new Date(scheduledFor).getTime())
-        ? new Date(scheduledFor).getTime()
-        : Date.now();
-    if (Number.isNaN(expMs) || expMs <= baseMs) {
-      toast.error("Custom expiry time must be after the notification send time.");
-      return false;
-    }
-    return true;
+  const buildPayload = (isTest = false) => {
+    const isScheduled = !isTest && deliveryMode === "schedule" && scheduledFor;
+    return {
+      title: title.trim(),
+      body: body.trim(),
+      imageUrl: imageUrl.trim() || null,
+      notificationType,
+      targetAudience,
+      targetFilter:
+        targetAudience === "specific_user" && targetEmail.trim()
+          ? { email: targetEmail.trim() }
+          : {},
+      actionRoute,
+      scheduledFor: isScheduled ? new Date(scheduledFor).toISOString() : null,
+      expiresAt: resolveDefaultExpiresAt(isTest),
+      isTest,
+      testFcmToken: isTest ? testToken.trim() || null : null,
+    };
   };
-
-  const buildPayload = (isTest = false) => ({
-    title: title.trim(),
-    body: body.trim(),
-    imageUrl: imageUrl.trim() || null,
-    notificationType,
-    targetAudience,
-    targetFilter:
-      targetAudience === "specific_user" && targetEmail.trim()
-        ? { email: targetEmail.trim() }
-        : {},
-    actionRoute,
-    scheduledFor:
-      !isTest && scheduledFor ? new Date(scheduledFor).toISOString() : null,
-    expiresAt: resolveExpiresAt(isTest),
-    isTest,
-    testFcmToken: isTest ? testToken.trim() || null : null,
-  });
 
   const handleDispatch = async (isTest = false) => {
     if (dispatchLockRef.current) return;
-    if (isTest && !validateRetention(true)) return;
     dispatchLockRef.current = true;
     setBusy(true);
     try {
@@ -241,9 +222,8 @@ export function NotificationsPage() {
         setTitle("");
         setBody("");
         setImageUrl("");
+        setDeliveryMode("now");
         setScheduledFor("");
-        setRetentionPreset("7d");
-        setCustomExpiresAt("");
       }
       reload();
     } catch (err) {
@@ -258,13 +238,14 @@ export function NotificationsPage() {
   const handleComposerSubmit = (e) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) {
-      toast.error("Notification title and message body are required.");
+      toast.error("Notification title and message are required.");
       return;
     }
-    if (!validateRetention(false)) {
+    if (deliveryMode === "schedule" && !scheduledFor) {
+      toast.error("Please choose a date and time to schedule this notification.");
       return;
     }
-    if (scheduledFor || targetAudience !== "all") {
+    if (deliveryMode === "schedule" || targetAudience !== "all") {
       handleDispatch(false);
     } else {
       setComposeOpen(false);
@@ -299,6 +280,38 @@ export function NotificationsPage() {
       const res = await notificationsService.cancelBulk(scheduledSelected);
       toast.success(`${res.cancelledCount} scheduled notification(s) cancelled.`);
       setSelectedNotifIds([]);
+      reload();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirmDeleteNotif) return;
+    setBusy(true);
+    try {
+      await notificationsService.deleteNotification(confirmDeleteNotif.id);
+      toast.success("Notification deleted.");
+      setSelectedNotifIds((prev) => prev.filter((id) => id !== confirmDeleteNotif.id));
+      setConfirmDeleteNotif(null);
+      reload();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedNotifIds.length === 0) return;
+    setBusy(true);
+    try {
+      const res = await notificationsService.deleteBulk(selectedNotifIds);
+      toast.success(`${res.deletedCount} notification(s) deleted.`);
+      setSelectedNotifIds([]);
+      setConfirmBulkDelete(false);
       reload();
     } catch (err) {
       toast.error(err.message);
@@ -532,15 +545,27 @@ export function NotificationsPage() {
         {activeTab === "history" && selectedNotifIds.length > 0 ? (
           <div className="notice notice-info">
             <span>{selectedNotifIds.length} notification(s) selected</span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={busy}
-              onClick={handleBulkCancel}
-            >
-              <XCircle size={13} />
-              <span>Cancel Selected Scheduled</span>
-            </button>
+            <div className="row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={handleBulkCancel}
+              >
+                <XCircle size={13} />
+                <span>Cancel Selected Scheduled</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={() => setConfirmBulkDelete(true)}
+                style={{ color: "var(--danger)", borderColor: "#fecaca" }}
+              >
+                <Trash2 size={13} />
+                <span>Delete Selected</span>
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -631,20 +656,31 @@ export function NotificationsPage() {
                 key: "actions",
                 header: "Actions",
                 sortable: false,
-                render: (r) =>
-                  r.status === "scheduled" ? (
+                render: (r) => (
+                  <div className="row" style={{ gap: 6 }}>
+                    {r.status === "scheduled" ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={busy}
+                        onClick={() => handleCancel(r.id)}
+                      >
+                        <XCircle size={13} />
+                        <span>Cancel</span>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       disabled={busy}
-                      onClick={() => handleCancel(r.id)}
+                      onClick={() => setConfirmDeleteNotif(r)}
+                      style={{ color: "var(--danger)", borderColor: "#fecaca" }}
                     >
-                      <XCircle size={13} />
-                      <span>Cancel</span>
+                      <Trash2 size={13} />
+                      <span>Delete</span>
                     </button>
-                  ) : (
-                    "—"
-                  ),
+                  </div>
+                ),
               },
             ]}
           />
@@ -783,12 +819,12 @@ export function NotificationsPage() {
         title="New Notification"
       >
         <p className="ac-modal-sub">
-          Send an immediate push, schedule a campaign, or send a test notification to your device
+          Write a clear update for ShabadSetu users, choose which screen opens on tap, or send a quick test first
         </p>
 
         <form onSubmit={handleComposerSubmit} className="stack">
           <div className="field">
-            <label htmlFor="notif-title">Title</label>
+            <label htmlFor="notif-title">1. Notification Title</label>
             <input
               id="notif-title"
               className="input"
@@ -800,13 +836,13 @@ export function NotificationsPage() {
           </div>
 
           <div className="field">
-            <label htmlFor="notif-body">Message Body</label>
+            <label htmlFor="notif-body">2. Message</label>
             <textarea
               id="notif-body"
               className="textarea"
               rows={3}
               required
-              placeholder="Write a concise notification message..."
+              placeholder="Write a short, clear message for users..."
               value={body}
               onChange={(e) => setBody(e.target.value)}
             />
@@ -814,69 +850,102 @@ export function NotificationsPage() {
 
           <div className="grid-2">
             <div className="field">
-              <label htmlFor="notif-type">Category</label>
+              <label htmlFor="notif-type">3. Notification Type</label>
               <select
                 id="notif-type"
                 className="select"
                 value={notificationType}
                 onChange={(e) => setNotificationType(e.target.value)}
               >
-                <option value="announcement">Announcement</option>
+                <option value="announcement">General Announcement</option>
                 <option value="app_update">App Update</option>
-                <option value="maintenance">Maintenance Notice</option>
-                <option value="gurbani">Gurbani Info</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="gurbani">Gurbani Information</option>
                 <option value="hukamnama">Hukamnama</option>
               </select>
+              <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                Helps categorize this message for users.
+              </span>
             </div>
+
             <div className="field">
-              <label htmlFor="notif-route">Tap Screen</label>
+              <label htmlFor="notif-route">4. Open Screen</label>
               <select
                 id="notif-route"
                 className="select"
                 value={actionRoute}
                 onChange={(e) => setActionRoute(e.target.value)}
               >
-                <option value="Notifications">Notifications Screen</option>
+                <option value="Notifications">Notifications</option>
+                <option value="Home">Home</option>
                 <option value="Hukamnama">Daily Hukamnama</option>
-                <option value="Home">Home Screen</option>
                 <option value="Reader">Gurbani Reader</option>
                 <option value="Nitnem">Daily Nitnem</option>
                 <option value="AudioLibrary">Audio Paath</option>
-                <option value="Seva">Seva Screen</option>
+                <option value="Seva">Seva</option>
               </select>
+              <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                Screen that opens when the user taps the alert.
+              </span>
             </div>
           </div>
 
           <div className="grid-2">
             <div className="field">
-              <label htmlFor="notif-audience">Audience</label>
+              <label htmlFor="notif-audience">5. Send To</label>
               <select
                 id="notif-audience"
                 className="select"
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value)}
               >
-                <option value="all">All Eligible Users</option>
-                <option value="android">Android Devices</option>
+                <option value="all">All Users</option>
                 <option value="hukamnama_subscribers">Hukamnama Subscribers</option>
-                <option value="specific_user">Specific User Email</option>
+                <option value="specific_user">Specific User (By Email)</option>
               </select>
             </div>
+
             <div className="field">
-              <label htmlFor="notif-schedule">Schedule For (Optional)</label>
+              <label>6. Send Now or Schedule</label>
+              <div className="ac-segmented" role="group" aria-label="Delivery timing">
+                <button
+                  type="button"
+                  className={`ac-seg-btn ${deliveryMode === "now" ? "active" : ""}`}
+                  onClick={() => {
+                    setDeliveryMode("now");
+                    setScheduledFor("");
+                  }}
+                >
+                  Send Now
+                </button>
+                <button
+                  type="button"
+                  className={`ac-seg-btn ${deliveryMode === "schedule" ? "active" : ""}`}
+                  onClick={() => setDeliveryMode("schedule")}
+                >
+                  Schedule
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {deliveryMode === "schedule" ? (
+            <div className="field">
+              <label htmlFor="notif-schedule">Schedule Date & Time</label>
               <input
                 id="notif-schedule"
                 className="input"
                 type="datetime-local"
+                required
                 value={scheduledFor}
                 onChange={(e) => setScheduledFor(e.target.value)}
               />
             </div>
-          </div>
+          ) : null}
 
           {targetAudience === "specific_user" ? (
             <div className="field">
-              <label htmlFor="notif-user-email">Target User Email</label>
+              <label htmlFor="notif-user-email">User Email</label>
               <input
                 id="notif-user-email"
                 className="input"
@@ -889,58 +958,24 @@ export function NotificationsPage() {
             </div>
           ) : null}
 
-          <div className="grid-2">
-            <div className="field">
-              <label htmlFor="notif-retention">Visibility / Auto-Clear</label>
-              <select
-                id="notif-retention"
-                className="select"
-                value={retentionPreset}
-                onChange={(e) => setRetentionPreset(e.target.value)}
-              >
-                <option value="24h">24 Hours</option>
-                <option value="3d">3 Days</option>
-                <option value="7d">7 Days</option>
-                <option value="30d">30 Days</option>
-                <option value="never">Permanent</option>
-                <option value="custom">Custom Date</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="notif-image">Image URL (Optional)</label>
-              <input
-                id="notif-image"
-                className="input"
-                type="url"
-                placeholder="https://..."
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-              />
-            </div>
+          <div className="field">
+            <label htmlFor="notif-image">7. Optional Image URL</label>
+            <input
+              id="notif-image"
+              className="input"
+              type="url"
+              placeholder="https://... (leave blank for text-only notification)"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+            />
           </div>
 
-          {retentionPreset === "custom" ? (
-            <div className="field">
-              <label htmlFor="notif-expires-at">Expires At</label>
-              <input
-                id="notif-expires-at"
-                className="input"
-                type="datetime-local"
-                required
-                value={customExpiresAt}
-                onChange={(e) => setCustomExpiresAt(e.target.value)}
-              />
-            </div>
-          ) : null}
-
           <div className="field">
-            <label htmlFor="admin-test-token">
-              Test Device FCM Token (Optional, for test push only)
-            </label>
+            <label htmlFor="admin-test-token">8. Test Notification (Optional Device Token)</label>
             <input
               id="admin-test-token"
               className="input"
-              placeholder="Paste Android FCM token..."
+              placeholder="Paste Android FCM token to test on your own phone first..."
               value={testToken}
               onChange={(e) => setTestToken(e.target.value)}
             />
@@ -954,7 +989,7 @@ export function NotificationsPage() {
               onClick={() => handleDispatch(true)}
             >
               <Smartphone size={15} />
-              <span>Send Test</span>
+              <span>Send Test Notification</span>
             </button>
 
             <div className="row" style={{ gap: 8 }}>
@@ -966,8 +1001,12 @@ export function NotificationsPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {scheduledFor ? <CalendarClock size={15} /> : <Send size={15} />}
-                <span>{scheduledFor ? "Schedule" : "Send Now"}</span>
+                {deliveryMode === "schedule" ? (
+                  <CalendarClock size={15} />
+                ) : (
+                  <Send size={15} />
+                )}
+                <span>{deliveryMode === "schedule" ? "Schedule Notification" : "Send Now"}</span>
               </button>
             </div>
           </div>
@@ -1079,6 +1118,28 @@ export function NotificationsPage() {
         busy={busy}
         onCancel={() => setConfirmClearDevice(null)}
         onConfirm={handleClearDeviceToken}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteNotif)}
+        title="Delete Notification?"
+        message={`Permanently delete "${confirmDeleteNotif?.title}"? This also removes its in-app notification delivery records.`}
+        confirmLabel="Delete Notification"
+        confirmVariant="danger"
+        busy={busy}
+        onCancel={() => setConfirmDeleteNotif(null)}
+        onConfirm={handleDelete}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        title="Delete Selected Notifications?"
+        message={`Permanently delete ${selectedNotifIds.length} selected notification(s) and their in-app delivery records?`}
+        confirmLabel="Delete Selected"
+        confirmVariant="danger"
+        busy={busy}
+        onCancel={() => setConfirmBulkDelete(false)}
+        onConfirm={handleBulkDelete}
       />
     </div>
   );

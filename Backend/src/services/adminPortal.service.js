@@ -190,24 +190,27 @@ export const adminPortalService = {
       checkDbHealth(),
     ]);
 
-    const activeDevices = notifStatsRes.rows[0]?.active_devices || 0;
+    const activeDevices = isSuperAdmin ? Number(analyticsSnapshots.activeDevices || 0) : null;
     const activeAccounts = usersStatsRes.rows[0]?.active_accounts || 0;
     const devRow = devicesStatsRes.rows[0] || {};
     const streamRow = streamsStatsRes.rows[0] || {};
     const ticketRow = ticketCountsRes.rows[0] || {};
-    const liveUsersNow = Math.max(
-      Number(analyticsSnapshots.liveUsersNow || 0),
-      Number(devRow.online_15m || 0)
-    );
+    const liveUsersNow = isSuperAdmin ? Number(analyticsSnapshots.liveUsersNow || 0) : null;
 
     return {
       rangeDays: safeDays,
       kpis: {
         liveUsersNow,
+        liveUsers: liveUsersNow,
+        liveUsersLastUpdated: isSuperAdmin ? analyticsSnapshots.liveUsersLastUpdated : null,
         totalUsers: analyticsSnapshots.totalRegisteredUsers,
         totalRegisteredUsers: analyticsSnapshots.totalRegisteredUsers,
         totalActiveUsers: analyticsSnapshots.totalActiveUsers,
-        activeUsers: Math.max(analyticsSnapshots.mau, activeAccounts, activeDevices),
+        activeUsers: Math.max(
+          analyticsSnapshots.mau,
+          activeAccounts,
+          notifStatsRes.rows[0]?.active_devices || 0
+        ),
         activeRegisteredUsers: activeAccounts,
         activeDevices,
         totalRegisteredDevices: Number(devRow.total_devices || 0),
@@ -728,7 +731,7 @@ export const adminPortalService = {
       `
       SELECT setting_key, setting_value
       FROM app_settings
-      WHERE setting_key IN ('live_kirtan', 'maintenance_banner')
+      WHERE setting_key IN ('live_kirtan', 'maintenance_banner', 'app_update_policy')
       `
     );
     const map = {};
@@ -738,6 +741,7 @@ export const adminPortalService = {
     return {
       liveKirtan: map.live_kirtan || null,
       maintenanceBanner: map.maintenance_banner || null,
+      appUpdatePolicy: map.app_update_policy || null,
     };
   },
 
@@ -760,7 +764,7 @@ export const adminPortalService = {
         `
         SELECT setting_key, setting_value
         FROM app_settings
-        WHERE setting_key IN ('live_kirtan', 'maintenance_banner')
+        WHERE setting_key IN ('live_kirtan', 'maintenance_banner', 'app_update_policy')
         `
       ),
     ]);
@@ -1510,6 +1514,7 @@ export const adminPortalService = {
       "live_kirtan",
       "maintenance_banner",
       "seva_allocation",
+      "app_update_policy",
     ];
     if (!allowedKeys.includes(key)) {
       throw new AppError("Unsupported setting key.", 400);

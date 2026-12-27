@@ -26,6 +26,17 @@ export const notificationsService = {
       body: { ids },
     }),
 
+  deleteNotification: (id) =>
+    apiRequest(`/admin/notifications/${id}`, {
+      method: "DELETE",
+    }),
+
+  deleteBulk: (ids) =>
+    apiRequest("/admin/notifications/delete-bulk", {
+      method: "POST",
+      body: { ids },
+    }),
+
   triggerHukamnamaCheck: (forceWindow = true) =>
     apiRequest("/admin/notifications/hukamnama/check", {
       method: "POST",

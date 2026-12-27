@@ -73,7 +73,7 @@ export function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [liveUsersNow, setLiveUsersNow] = useState(null);
+  const [liveSummary, setLiveSummary] = useState(null);
   const [theme, setTheme] = useState(() => {
     try {
       return window.localStorage.getItem("shabadsetu_admin_theme") === "dark"
@@ -105,24 +105,34 @@ export function AdminLayout() {
   }, []);
 
   useEffect(() => {
+    if (admin?.role !== "super_admin") {
+      setLiveSummary(null);
+      return undefined;
+    }
+
     let cancelled = false;
     const fetchLiveUsers = async () => {
       try {
         const res = await apiRequest("/admin/live-users");
         if (!cancelled && typeof res?.liveUsersNow === "number") {
-          setLiveUsersNow(res.liveUsersNow);
+          setLiveSummary({
+            liveUsers: res.liveUsers ?? res.liveUsersNow,
+            activeDevices: res.activeDevices ?? 0,
+            totalRegisteredDevices: res.totalRegisteredDevices ?? 0,
+            lastUpdated: res.lastUpdated || new Date().toISOString(),
+          });
         }
       } catch {
         // leave existing count untouched on transient poll failure
       }
     };
     fetchLiveUsers();
-    const timer = window.setInterval(fetchLiveUsers, 60_000);
+    const timer = window.setInterval(fetchLiveUsers, 20_000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [admin?.role]);
 
   const visibleGroups = useMemo(() => {
     return NAV_GROUPS.map((group) => ({
@@ -282,13 +292,21 @@ export function AdminLayout() {
           </div>
 
           <div className="topbar-user">
-            <span
-              className="live-users-pill"
-              title="Unique app users or devices active in the last 15 minutes"
-            >
-              <span className="live-dot" aria-hidden="true" />
-              <span>{liveUsersNow === null ? "—" : liveUsersNow} Live on App</span>
-            </span>
+            {admin?.role === "super_admin" ? (
+              <span
+                className="live-users-pill"
+                title={
+                  liveSummary
+                    ? `Live Users: ${liveSummary.liveUsers} | Active Devices: ${liveSummary.activeDevices} | Registered Devices: ${liveSummary.totalRegisteredDevices}`
+                    : "Unique users currently active in ShabadSetu Mobile"
+                }
+              >
+                <span className="live-dot" aria-hidden="true" />
+                <span>
+                  {liveSummary === null ? "—" : liveSummary.liveUsers} Live Users
+                </span>
+              </span>
+            ) : null}
 
             <button
               type="button"

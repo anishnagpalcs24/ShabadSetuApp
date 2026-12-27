@@ -19,6 +19,8 @@ import {
   createContent,
   createDistribution,
   deleteAdminAccount,
+  deleteAdminNotification,
+  deleteBulkNotifications,
   deleteContent,
   exportAuditLogsCsv,
   exportPaymentsCsv,
@@ -104,7 +106,7 @@ router.use(requireAdmin);
 router.post("/auth/logout", logoutAdmin);
 router.get("/auth/me", getCurrentAdmin);
 router.patch("/auth/me/test-device", updateMyTestDeviceToken);
-router.get("/live-users", getLiveUsersCount);
+router.get("/live-users", requireRole("super_admin"), getLiveUsersCount);
 
 // Dashboard overview & analytics
 router.get("/dashboard", requireModule("dashboard"), getDashboardOverview);
@@ -189,6 +191,16 @@ router.post(
   "/notifications/cancel-bulk",
   requireModule("notifications"),
   cancelBulkNotifications
+);
+router.delete(
+  "/notifications/:id",
+  requireModule("notifications"),
+  deleteAdminNotification
+);
+router.post(
+  "/notifications/delete-bulk",
+  requireModule("notifications"),
+  deleteBulkNotifications
 );
 router.get(
   "/devices",
