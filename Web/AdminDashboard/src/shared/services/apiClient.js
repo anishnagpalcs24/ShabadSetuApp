@@ -1,4 +1,7 @@
-const DIRECT_BACKEND_HOST = "shabad-setu-app.vercel.app";
+const DIRECT_BACKEND_HOSTS = new Set([
+  "api.shabadsetu.in",
+  "shabad-setu-app.vercel.app",
+]);
 
 export const resolveApiBaseUrl = (
   configuredUrl = import.meta.env?.VITE_API_BASE_URL,
@@ -10,13 +13,13 @@ export const resolveApiBaseUrl = (
   }
 
   // On hosted HTTPS admin portals that rewrite /api/* via vercel.json, ignore any
-  // leftover cross-origin shabad-setu-app.vercel.app VITE_API_BASE_URL so session and
+  // leftover cross-origin backend VITE_API_BASE_URL so session and
   // CSRF cookies stay strictly first-party on the admin domain.
   if (locationObj?.protocol === "https:" && raw.startsWith("http")) {
     try {
       const parsed = new URL(raw);
       if (
-        parsed.hostname === DIRECT_BACKEND_HOST &&
+        DIRECT_BACKEND_HOSTS.has(parsed.hostname) &&
         parsed.origin !== locationObj.origin
       ) {
         return "/api/v1";

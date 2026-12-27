@@ -224,7 +224,7 @@ describe('SevaScreen UI and Razorpay flow', () => {
     const res = await sevaApi.createOrder({ amountRupees: 100 });
     expect(res.orderId).toBe('order_live_1');
     expect(global.fetch).toHaveBeenCalledWith(
-      'https://shabad-setu-app.vercel.app/api/v1/seva/create-order',
+      'https://api.shabadsetu.in/api/v1/seva/create-order',
       expect.objectContaining({ method: 'POST' }),
     );
   });

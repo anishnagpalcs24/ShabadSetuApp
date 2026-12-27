@@ -778,21 +778,21 @@ export const SettingsScreen = ({ navigation }) => {
           <SettingRow
             icon={IconInfo}
             title="Privacy Policy"
-            value="shabadsetu.vercel.app/privacy"
+            value="www.shabadsetu.in/privacy"
             colors={colors}
             isDark={isDark}
             onPress={() => {
-              Linking.openURL('https://shabadsetu.vercel.app/privacy').catch(() => {});
+              Linking.openURL('https://www.shabadsetu.in/privacy').catch(() => {});
             }}
           />
           <SettingRow
             icon={IconBookOpen}
             title="Terms & Refund Policy"
-            value="shabadsetu.vercel.app/terms"
+            value="www.shabadsetu.in/terms"
             colors={colors}
             isDark={isDark}
             onPress={() => {
-              Linking.openURL('https://shabadsetu.vercel.app/terms').catch(() => {});
+              Linking.openURL('https://www.shabadsetu.in/terms').catch(() => {});
             }}
             last
           />

@@ -27,10 +27,9 @@ const isProductionEnv =
   env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
 
 const defaultAllowedOrigins = [
-  "https://shabadsetu.vercel.app",
-  "https://shabad-setu.vercel.app",
-  "https://shabad-setu-app.vercel.app",
-  "https://shabadsetuadmin.vercel.app"
+  "https://www.shabadsetu.in",
+  "https://shabadsetu.in",
+  "https://admin.shabadsetu.in",
 ];
 
 const devAllowedOrigins = [

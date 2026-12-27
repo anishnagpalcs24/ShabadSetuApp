@@ -403,7 +403,7 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
     }
   });
 
-  test("11. CORS rejects arbitrary *.vercel.app origins while allowing shabadsetu.vercel.app", async () => {
+  test("11. CORS rejects arbitrary *.vercel.app origins while allowing www.shabadsetu.in", async () => {
     await withTestServer(async (baseUrl) => {
       const evilRes = await fetch(`${baseUrl}/health`, {
         headers: { Origin: "https://evil-attacker.vercel.app" },
@@ -411,12 +411,12 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
       assert.equal(evilRes.status, 403);
 
       const goodRes = await fetch(`${baseUrl}/health`, {
-        headers: { Origin: "https://shabadsetu.vercel.app" },
+        headers: { Origin: "https://www.shabadsetu.in" },
       });
       assert.equal(goodRes.status, 200);
       assert.equal(
         goodRes.headers.get("access-control-allow-origin"),
-        "https://shabadsetu.vercel.app"
+        "https://www.shabadsetu.in"
       );
     });
   });
@@ -878,17 +878,17 @@ describe("Admin Portal, Hukamnama Date Guard & RBAC", () => {
     }
   });
 
-  test("23. CORS allows shabadsetuadmin.vercel.app, YouTube /shorts/ URLs parse, and /auth/me restores csrfToken", async () => {
+  test("23. CORS allows admin.shabadsetu.in, YouTube /shorts/ URLs parse, and /auth/me restores csrfToken", async () => {
     const shorts = parseYouTubeUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ");
     assert.equal(shorts.youtubeVideoId, "dQw4w9WgXcQ");
 
     await withTestServer(async (baseUrl) => {
       const corsRes = await fetch(`${baseUrl}/api/v1/admin/auth/status`, {
-        headers: { Origin: "https://shabadsetuadmin.vercel.app" },
+        headers: { Origin: "https://admin.shabadsetu.in" },
       });
       assert.equal(
         corsRes.headers.get("access-control-allow-origin"),
-        "https://shabadsetuadmin.vercel.app"
+        "https://admin.shabadsetu.in"
       );
     });
   });

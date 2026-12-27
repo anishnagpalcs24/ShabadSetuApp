@@ -257,7 +257,7 @@ export const LiveStreamPlayerScreen = ({ navigation, route }) => {
                 key={`yt-${videoId}-${reloadNonce}`}
                 source={{
                   html: buildEmbedHtml(videoId),
-                  baseUrl: 'https://shabadsetu.vercel.app',
+                  baseUrl: 'https://www.shabadsetu.in',
                 }}
                 originWhitelist={['*']}
                 javaScriptEnabled
@@ -281,7 +281,7 @@ export const LiveStreamPlayerScreen = ({ navigation, route }) => {
                   const reqUrl = String(request?.url || '');
                   if (
                     reqUrl.startsWith('about:blank') ||
-                    reqUrl.startsWith('https://shabadsetu.vercel.app') ||
+                    reqUrl.startsWith('https://www.shabadsetu.in') ||
                     reqUrl.startsWith('https://www.youtube.com/embed/') ||
                     reqUrl.startsWith('https://www.youtube-nocookie.com/embed/')
                   ) {

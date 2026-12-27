@@ -167,7 +167,7 @@ describe('Sehaj Paath Tracker storage and screens', () => {
 
     const text = collectAllText(tree.toJSON());
     expect(text).toContain('Privacy Policy');
-    expect(text).toContain('shabadsetu.vercel.app/privacy');
+    expect(text).toContain('www.shabadsetu.in/privacy');
 
     const privacyRow = tree.root
       .findAll(
@@ -181,6 +181,6 @@ describe('Sehaj Paath Tracker storage and screens', () => {
       privacyRow.props.onPress();
     });
 
-    expect(openUrlSpy).toHaveBeenCalledWith('https://shabadsetu.vercel.app/privacy');
+    expect(openUrlSpy).toHaveBeenCalledWith('https://www.shabadsetu.in/privacy');
   });
 });

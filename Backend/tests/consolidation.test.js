@@ -51,8 +51,9 @@ describe("Shared Backend Consolidation & Compatibility", () => {
   test("3. CORS preflight supports Website and Admin Portal with credentials", async () => {
     await withHttpServer(async (baseUrl) => {
       for (const origin of [
-        "https://shabadsetu.vercel.app",
-        "https://shabadsetuadmin.vercel.app",
+        "https://www.shabadsetu.in",
+        "https://shabadsetu.in",
+        "https://admin.shabadsetu.in",
       ]) {
         const res = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
           method: "OPTIONS",

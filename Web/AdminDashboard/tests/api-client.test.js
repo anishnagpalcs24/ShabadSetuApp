@@ -8,11 +8,19 @@ import {
 } from "../src/shared/services/apiClient.js";
 
 describe("Admin Dashboard apiClient same-origin & CSRF recovery", () => {
-  test("forces same-origin /api/v1 on hosted Vercel Admin Portal even when VITE_API_BASE_URL points cross-origin", () => {
+  test("forces same-origin /api/v1 on hosted Admin Portal even when VITE_API_BASE_URL points cross-origin", () => {
+    assert.equal(
+      resolveApiBaseUrl("https://api.shabadsetu.in/api/v1", {
+        protocol: "https:",
+        origin: "https://admin.shabadsetu.in",
+      }),
+      "/api/v1"
+    );
+
     assert.equal(
       resolveApiBaseUrl("https://shabad-setu-app.vercel.app/api/v1", {
         protocol: "https:",
-        origin: "https://shabadsetuadmin.vercel.app",
+        origin: "https://admin.shabadsetu.in",
       }),
       "/api/v1"
     );
