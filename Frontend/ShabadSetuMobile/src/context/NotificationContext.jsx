@@ -17,7 +17,6 @@ import {
   getFirebaseMessagingModule,
   markAllNotificationsRead,
   markNotificationRead,
-  notifyUnseenUnreadItems,
   registerDeviceWithBackend,
 } from '../services/notificationsService';
 
@@ -135,9 +134,6 @@ export const NotificationProvider = ({ children, navigationRef }) => {
       const items = res.items || [];
       setNotifications(items);
       setUnreadCount(Number(res.unreadCount ?? 0));
-      if (!res.fromCache) {
-        notifyUnseenUnreadItems(items).catch(() => {});
-      }
     } catch (err) {
       if (!silent) {
         setError(

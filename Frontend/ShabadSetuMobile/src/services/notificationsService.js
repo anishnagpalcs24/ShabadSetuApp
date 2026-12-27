@@ -90,14 +90,17 @@ export function normalizeNotificationItem(item) {
 }
 
 /**
- * Retains only the latest daily Hukamnama and active Live Stream alerts,
- * stripping manual admin announcements and superseded Hukamnama entries.
+ * Retains all active in-app notification categories (Announcement, App Update,
+ * Maintenance, Gurbani Information, Seva, Live Stream, and latest Daily Hukamnama),
+ * excluding push-only dispatches and superseded Hukamnama entries.
  */
 export function filterSupportedNotificationItems(rawList) {
   const normalized = (Array.isArray(rawList) ? rawList : [])
     .map(normalizeNotificationItem)
     .filter(
-      item => item && (item.type === 'hukamnama' || item.type === 'live_stream'),
+      item =>
+        item &&
+        String(item.action_params?.deliveryMethod || '').toLowerCase() !== 'push',
     );
 
   const hukamnamaItems = normalized
@@ -111,15 +114,9 @@ export function filterSupportedNotificationItems(rawList) {
     })
     .slice(0, 1);
 
-  const liveStreamItems = normalized
-    .filter(item => item.type === 'live_stream')
-    .sort((a, b) => {
-      const aTime = new Date(a.created_at || 0).getTime() || 0;
-      const bTime = new Date(b.created_at || 0).getTime() || 0;
-      return bTime - aTime;
-    });
+  const otherItems = normalized.filter(item => item.type !== 'hukamnama');
 
-  return [...liveStreamItems, ...hukamnamaItems].sort((a, b) => {
+  return [...otherItems, ...hukamnamaItems].sort((a, b) => {
     const aTime = new Date(a.created_at || a.hukamnama_date || 0).getTime() || 0;
     const bTime = new Date(b.created_at || b.hukamnama_date || 0).getTime() || 0;
     return bTime - aTime;

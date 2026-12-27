@@ -191,6 +191,15 @@ export const listAdminNotifications = async (req, res, next) => {
 
 export const createAdminNotification = async (req, res, next) => {
   try {
+    const actionParams = {
+      ...(req.body?.actionParams && typeof req.body.actionParams === "object"
+        ? req.body.actionParams
+        : {}),
+      ...(req.body?.deliveryMethod
+        ? { deliveryMethod: req.body.deliveryMethod }
+        : {}),
+    };
+
     const outcome = await notificationService.createAndDispatch({
       title: req.body?.title,
       body: req.body?.body,
@@ -199,7 +208,7 @@ export const createAdminNotification = async (req, res, next) => {
       targetAudience: req.body?.targetAudience || "all",
       targetFilter: req.body?.targetFilter || {},
       actionRoute: req.body?.actionRoute || "Notifications",
-      actionParams: req.body?.actionParams || {},
+      actionParams,
       scheduledFor: req.body?.scheduledFor || null,
       expiresAt: req.body?.expiresAt ?? null,
       isTest: Boolean(req.body?.isTest),

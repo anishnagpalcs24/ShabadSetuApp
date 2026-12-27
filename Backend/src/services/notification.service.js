@@ -19,19 +19,39 @@ const matchesDeviceToken = (providedToken, storedHash) => {
   return crypto.timingSafeEqual(computed, expected);
 };
 
+const normalizeDeliveryMethod = (raw) => {
+  const value = String(raw || "").trim().toLowerCase();
+  if (value === "in_app" || value === "in-app" || value === "inapp") {
+    return "in_app";
+  }
+  if (value === "push" || value === "fcm") {
+    return "push";
+  }
+  if (value === "both") {
+    return "both";
+  }
+  return "both";
+};
+
 const buildAudienceDevicesQuery = ({
   targetAudience,
   targetUserId,
   targetDeviceId,
   notificationType,
+  requirePushEnabled = true,
 }) => {
-  const conditions = ["notifications_enabled = TRUE"];
+  const conditions = [];
+  if (requirePushEnabled) {
+    conditions.push("notifications_enabled = TRUE");
+  }
   const params = [];
 
-  if (notificationType === "hukamnama") {
-    conditions.push("hukamnama_enabled = TRUE");
-  } else {
-    conditions.push("announcements_enabled = TRUE");
+  if (requirePushEnabled) {
+    if (notificationType === "hukamnama") {
+      conditions.push("hukamnama_enabled = TRUE");
+    } else {
+      conditions.push("announcements_enabled = TRUE");
+    }
   }
 
   if (targetAudience === "registered") {
@@ -48,14 +68,21 @@ const buildAudienceDevicesQuery = ({
     conditions.push(`device_id = $${params.length}`);
   }
 
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   return {
-    sql: `SELECT device_id, user_id, fcm_token FROM mobile_devices WHERE ${conditions.join(" AND ")}`,
+    sql: `SELECT device_id, user_id, fcm_token FROM mobile_devices ${whereClause}`.trim(),
     params,
   };
 };
 
 export const notificationService = {
   async dispatchPersistedNotification(notificationRow) {
+    const deliveryMethod = normalizeDeliveryMethod(
+      notificationRow.action_params?.deliveryMethod
+    );
+    const wantsPush = deliveryMethod === "push" || deliveryMethod === "both";
+    const wantsInApp = deliveryMethod === "in_app" || deliveryMethod === "both";
+
     let devices = [];
 
     if (notificationRow.target_audience === "admin_test") {
@@ -82,30 +109,41 @@ export const notificationService = {
         targetUserId: notificationRow.target_user_id,
         targetDeviceId: notificationRow.target_device_id,
         notificationType: notificationRow.type,
+        requirePushEnabled: wantsPush,
       });
       const res = await db.query(sql, params);
       devices = res.rows;
     }
 
-    const fcmTokens = devices.map((d) => d.fcm_token).filter(Boolean);
-    const fcmResult = await fcmService.sendMulticast({
-      tokens: fcmTokens,
-      title: notificationRow.title,
-      body: notificationRow.body,
-      imageUrl: notificationRow.image_url,
-      data: {
-        notificationId: String(notificationRow.id),
-        type: notificationRow.type,
-        actionRoute: notificationRow.action_route || "Notifications",
-        actionParams: notificationRow.action_params || {},
-      },
-    });
+    const fcmTokens = wantsPush
+      ? devices.map((d) => d.fcm_token).filter(Boolean)
+      : [];
+    const fcmResult = wantsPush
+      ? await fcmService.sendMulticast({
+          tokens: fcmTokens,
+          title: notificationRow.title,
+          body: notificationRow.body,
+          imageUrl: notificationRow.image_url,
+          data: {
+            notificationId: String(notificationRow.id),
+            type: notificationRow.type,
+            actionRoute: notificationRow.action_route || "Notifications",
+            actionParams: notificationRow.action_params || {},
+          },
+        })
+      : {
+          configured: fcmService.isConfigured(),
+          attempted: 0,
+          successCount: 0,
+          failureCount: 0,
+        };
 
     const deviceIds = devices.map((d) => d.device_id).filter(Boolean);
     let inAppCount = 0;
 
-    if (deviceIds.length > 0) {
-      const fcmDeliveredFlag = fcmResult.configured && fcmResult.successCount > 0;
+    if (wantsInApp && deviceIds.length > 0) {
+      const fcmDeliveredFlag =
+        wantsPush && fcmResult.configured && fcmResult.successCount > 0;
       const insertRes = await db.query(
         `
         INSERT INTO user_notifications (notification_id, device_id, is_read, delivered_via_fcm)
@@ -119,10 +157,11 @@ export const notificationService = {
     }
 
     const finalStatus =
+      wantsPush &&
+      !wantsInApp &&
       fcmResult.attempted > 0 &&
       fcmResult.configured &&
-      fcmResult.successCount === 0 &&
-      inAppCount === 0
+      fcmResult.successCount === 0
         ? "failed"
         : "sent";
 
@@ -281,8 +320,12 @@ export const notificationService = {
     }
 
     const initialStatus = isScheduledFuture ? "scheduled" : "sending";
+    const resolvedDeliveryMethod = normalizeDeliveryMethod(
+      actionParams?.deliveryMethod
+    );
     const mergedParams = {
       ...(actionParams || {}),
+      deliveryMethod: resolvedDeliveryMethod,
       ...(testFcmToken ? { testFcmToken: String(testFcmToken).trim() } : {}),
     };
 
@@ -695,7 +738,7 @@ export const notificationService = {
       LEFT JOIN user_notifications un
         ON un.notification_id = n.id AND un.device_id = $1
       WHERE n.status = 'sent'
-        AND (n.type = 'hukamnama' OR n.type = 'live_stream')
+        AND COALESCE(n.action_params->>'deliveryMethod', 'both') <> 'push'
         AND (n.expires_at IS NULL OR n.expires_at > CURRENT_TIMESTAMP)
         AND (
           n.target_audience IN ('all', 'android', 'hukamnama_opted_in', 'hukamnama_subscribers', 'announcements_opted_in')
@@ -704,7 +747,7 @@ export const notificationService = {
           OR (n.target_audience = 'admin_test' AND n.target_device_id = $1)
         )
       ORDER BY COALESCE(n.sent_at, n.created_at) DESC
-      LIMIT LEAST($3, 10)
+      LIMIT LEAST($3, 50)
       `,
       [cleanDeviceId, userId || null, safeLimit]
     );

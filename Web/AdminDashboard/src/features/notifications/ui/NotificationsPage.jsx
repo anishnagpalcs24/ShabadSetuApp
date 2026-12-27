@@ -78,6 +78,7 @@ export function NotificationsPage() {
   const [targetEmail, setTargetEmail] = useState("");
   const [actionRoute, setActionRoute] = useState("Notifications");
   const [deliveryMode, setDeliveryMode] = useState("now");
+  const [deliveryMethod, setDeliveryMethod] = useState("in_app");
   const [scheduledFor, setScheduledFor] = useState("");
   const [testToken, setTestToken] = useState(admin?.test_fcm_token || "");
 
@@ -185,6 +186,7 @@ export function NotificationsPage() {
           ? { email: targetEmail.trim() }
           : {},
       actionRoute,
+      deliveryMethod: isTest && deliveryMethod === "in_app" ? "in_app" : deliveryMethod,
       scheduledFor: isScheduled ? new Date(scheduledFor).toISOString() : null,
       expiresAt: resolveDefaultExpiresAt(isTest),
       isTest,
@@ -223,6 +225,7 @@ export function NotificationsPage() {
         setBody("");
         setImageUrl("");
         setDeliveryMode("now");
+        setDeliveryMethod("in_app");
         setScheduledFor("");
       }
       reload();
@@ -610,11 +613,27 @@ export function NotificationsPage() {
                 key: "type",
                 header: "Type",
                 sortValue: (r) => r.type,
-                render: (r) => (
-                  <span style={{ fontSize: 12, textTransform: "capitalize" }}>
-                    {String(r.type || "announcement").replace(/_/g, " ")}
-                  </span>
-                ),
+                render: (r) => {
+                  const method = String(
+                    r.action_params?.deliveryMethod || "both"
+                  ).toLowerCase();
+                  const methodLabel =
+                    method === "in_app"
+                      ? "In-App Only"
+                      : method === "push"
+                      ? "Push Only"
+                      : "In-App + Push";
+                  return (
+                    <div>
+                      <div style={{ fontSize: 12, textTransform: "capitalize" }}>
+                        {String(r.type || "announcement").replace(/_/g, " ")}
+                      </div>
+                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                        {methodLabel}
+                      </div>
+                    </div>
+                  );
+                },
               },
               {
                 key: "target_audience",
@@ -957,6 +976,40 @@ export function NotificationsPage() {
               />
             </div>
           ) : null}
+
+          <div className="field">
+            <label>Delivery Method</label>
+            <div className="ac-segmented" role="group" aria-label="Notification delivery method">
+              <button
+                type="button"
+                className={`ac-seg-btn ${deliveryMethod === "in_app" ? "active" : ""}`}
+                onClick={() => setDeliveryMethod("in_app")}
+              >
+                In-App Only
+              </button>
+              <button
+                type="button"
+                className={`ac-seg-btn ${deliveryMethod === "push" ? "active" : ""}`}
+                onClick={() => setDeliveryMethod("push")}
+              >
+                Push Notification
+              </button>
+              <button
+                type="button"
+                className={`ac-seg-btn ${deliveryMethod === "both" ? "active" : ""}`}
+                onClick={() => setDeliveryMethod("both")}
+              >
+                Both In-App and Push
+              </button>
+            </div>
+            <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+              {deliveryMethod === "in_app"
+                ? "Appears inside ShabadSetu's Notifications screen only (no Android system alert)."
+                : deliveryMethod === "push"
+                ? "Sends an Android device notification only (does not add to in-app inbox)."
+                : "Shows inside ShabadSetu's Notifications screen and sends an Android device alert."}
+            </span>
+          </div>
 
           <div className="field">
             <label htmlFor="notif-image">7. Optional Image URL</label>

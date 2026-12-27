@@ -87,7 +87,7 @@ describe('Mobile Notifications and Feedback integration', () => {
     });
   });
 
-  test('strips manual admin notifications and retains latest Hukamnama plus active Live Stream alerts', async () => {
+  test('retains in-app admin notifications, active Live Stream alerts, and latest Hukamnama while stripping superseded Hukamnama entries', async () => {
     global.fetch = jest.fn(async url => {
       if (String(url).includes('/notifications/register-device')) {
         return {
@@ -160,11 +160,16 @@ describe('Mobile Notifications and Feedback integration', () => {
     });
 
     const result = await fetchMobileNotifications();
-    expect(result.items).toHaveLength(2);
-    expect(result.items.map(i => i.id)).toEqual(['live-1', 'hukam-new']);
-    expect(result.unreadCount).toBe(2);
+    expect(result.items).toHaveLength(4);
+    expect(result.items.map(i => i.id)).toEqual([
+      'live-1',
+      'manual-1',
+      'manual-2',
+      'hukam-new',
+    ]);
+    expect(result.unreadCount).toBe(4);
 
-    // Offline cache fallback also strips legacy manual notices
+    // Offline cache fallback retains in-app notices and excludes push-only entries
     global.fetch = jest.fn(async () => {
       throw new Error('Offline');
     });
@@ -172,17 +177,18 @@ describe('Mobile Notifications and Feedback integration', () => {
       '@shabadsetu_notifications_cache',
       JSON.stringify({
         items: [
-          { id: 'manual-cache', title: 'Manual', type: 'announcement', is_read: false },
+          { id: 'manual-cache', title: 'Manual', type: 'announcement', is_read: false, created_at: '2026-12-16T08:00:00.000Z' },
+          { id: 'push-cache', title: 'Push Only', type: 'announcement', action_params: { deliveryMethod: 'push' }, is_read: false, created_at: '2026-12-16T10:00:00.000Z' },
           { id: 'live-cache', title: 'Live Kirtan Started', type: 'live_stream', is_read: false, created_at: '2026-12-16T09:00:00.000Z' },
           { id: 'hukam-cache', title: 'Today Hukamnama', type: 'hukamnama', hukamnama_date: '2026-12-16', is_read: false },
         ],
-        unreadCount: 3,
+        unreadCount: 4,
       }),
     );
     const cachedRes = await fetchMobileNotifications();
     expect(cachedRes.fromCache).toBe(true);
-    expect(cachedRes.items).toHaveLength(2);
-    expect(cachedRes.items.map(i => i.id)).toEqual(['live-cache', 'hukam-cache']);
+    expect(cachedRes.items).toHaveLength(3);
+    expect(cachedRes.items.map(i => i.id)).toEqual(['live-cache', 'manual-cache', 'hukam-cache']);
   });
 
   test('FeedbackScreen renders categories and submit button cleanly', async () => {
