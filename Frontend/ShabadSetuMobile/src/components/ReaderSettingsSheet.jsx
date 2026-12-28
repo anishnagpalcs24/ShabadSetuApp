@@ -136,10 +136,10 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
   const themeAccent = isDark ? darkGold : colors.primary;
   const accentSoftBg = isDark
     ? 'rgba(214, 179, 100, 0.14)'
-    : colors.primaryLight;
+    : colors.surface_2;
   const accentSoftBorder = isDark
     ? 'rgba(214, 179, 100, 0.36)'
-    : 'rgba(30, 70, 57, 0.16)';
+    : colors.border;
   const subtleDivider = isDark
     ? 'rgba(214, 179, 100, 0.14)'
     : colors.borderSubtle;
@@ -273,7 +273,7 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                 {
                   backgroundColor: isDark
                     ? colors.surface_2
-                    : colors.primaryLight,
+                    : colors.surface_2,
                   borderWidth: 1,
                   borderColor: isDark
                     ? 'rgba(214, 179, 100, 0.24)'
@@ -359,10 +359,10 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
                 style={[
                   styles.preview,
                   {
-                    backgroundColor: isDark ? '#081C38' : '#EDF5F0',
+                    backgroundColor: isDark ? '#081C38' : colors.surface_2,
                     borderColor: isDark
                       ? 'rgba(214, 179, 100, 0.22)'
-                      : '#D0E0D7',
+                      : colors.border,
                   },
                 ]}
               >

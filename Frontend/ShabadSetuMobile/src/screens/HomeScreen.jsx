@@ -769,50 +769,64 @@ export const HomeScreen = ({ navigation }) => {
                 },
               ]}
             >
-              <View style={styles.hukamCardInner}>
+              <View
+                style={[
+                  styles.hukamCardInner,
+                  { backgroundColor: isDark ? '#041022' : '#0A2018' },
+                ]}
+              >
                 <Image
                   source={sanctuaryImage}
                   resizeMode="cover"
                   style={styles.hukamBgImage}
                 />
 
-                <Svg
-                  pointerEvents="none"
-                  width="100%"
-                  height="100%"
-                  style={StyleSheet.absoluteFill}
-                >
-                  <Defs>
-                    <LinearGradient
-                      id="hukamSmoothVignette"
-                      x1="0%"
-                      y1="0%"
-                      x2="0%"
-                      y2="100%"
-                    >
-                      <Stop
-                        offset="0%"
-                        stopColor={isDark ? colors.heroStart : '#112E24'}
-                        stopOpacity={0.72}
-                      />
-                      <Stop
-                        offset="55%"
-                        stopColor={isDark ? colors.heroStart : '#112E24'}
-                        stopOpacity={0.82}
-                      />
-                      <Stop
-                        offset="100%"
-                        stopColor={isDark ? '#041022' : '#0A2018'}
-                        stopOpacity={0.94}
-                      />
-                    </LinearGradient>
-                  </Defs>
-                  <Rect
+                <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                  <Svg
                     width="100%"
                     height="100%"
-                    fill="url(#hukamSmoothVignette)"
-                  />
-                </Svg>
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                  >
+                    <Defs>
+                      <LinearGradient
+                        id="hukamSmoothVignette"
+                        x1="0%"
+                        y1="0%"
+                        x2="0%"
+                        y2="100%"
+                      >
+                        <Stop
+                          offset="0%"
+                          stopColor={isDark ? '#091930' : '#112E24'}
+                          stopOpacity={isDark ? 0.62 : 0.58}
+                        />
+                        <Stop
+                          offset="52%"
+                          stopColor={isDark ? '#071426' : '#112E24'}
+                          stopOpacity={isDark ? 0.76 : 0.7}
+                        />
+                        <Stop
+                          offset="85%"
+                          stopColor={isDark ? '#041022' : '#0A2018'}
+                          stopOpacity={isDark ? 0.94 : 0.93}
+                        />
+                        <Stop
+                          offset="100%"
+                          stopColor={isDark ? '#041022' : '#0A2018'}
+                          stopOpacity={1}
+                        />
+                      </LinearGradient>
+                    </Defs>
+                    <Rect
+                      x="0"
+                      y="0"
+                      width="100"
+                      height="100"
+                      fill="url(#hukamSmoothVignette)"
+                    />
+                  </Svg>
+                </View>
 
                 <View style={styles.hukamForeground}>
                   {/* Top Pill Row */}
@@ -821,16 +835,15 @@ export const HomeScreen = ({ navigation }) => {
                       style={[
                         styles.hukamBadge,
                         {
-                          backgroundColor:
-                            colors.accentGoldSoft || colors.accentSoft,
-                          borderColor: colors.accentGold || colors.accent,
+                          backgroundColor: 'rgba(214, 179, 100, 0.16)',
+                          borderColor: 'rgba(214, 179, 100, 0.55)',
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.hukamBadgeText,
-                          { color: colors.accentGold || colors.accent },
+                          { color: '#E2C074' },
                         ]}
                       >
                         TODAY&apos;S HUKAMNAMA
@@ -884,14 +897,14 @@ export const HomeScreen = ({ navigation }) => {
                       <Text
                         style={[
                           styles.hukamReadText,
-                          { color: colors.accentGold || colors.accent },
+                          { color: '#E2C074' },
                         ]}
                       >
                         Read Hukamnama
                       </Text>
                       <IconArrowRight
                         size={15}
-                        color={colors.accentGold || colors.accent}
+                        color="#E2C074"
                       />
                     </View>
                   </View>
@@ -1779,6 +1792,7 @@ const styles = StyleSheet.create({
   hukamCardInner: {
     position: 'relative',
     minHeight: 196,
+    borderRadius: RADII.xl - 1,
     overflow: 'hidden',
   },
 
@@ -1787,7 +1801,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     width: '100%',
-    height: 320,
+    height: '100%',
+    opacity: 0.85,
   },
 
   hukamPrimaryScrim: {
@@ -1825,25 +1840,25 @@ const styles = StyleSheet.create({
   },
 
   hukamBadge: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 5.5,
     borderRadius: RADII.full,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
 
   hukamBadgeText: {
     fontFamily: FONTS.uiBold,
     fontSize: 10.5,
-    letterSpacing: 1,
+    letterSpacing: 1.1,
   },
 
   hukamAngPill: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 4.5,
     borderRadius: RADII.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.13)',
+    borderColor: 'rgba(255, 255, 255, 0.24)',
   },
 
   hukamAngText: {
@@ -1871,7 +1886,7 @@ const styles = StyleSheet.create({
   },
 
   hukamGurmukhi: {
-    fontFamily: FONTS.gurbaniMedium,
+    fontFamily: FONTS.gurbaniSemiBold,
     fontSize: 18.5,
     lineHeight: 30,
     color: '#F8FAFC',

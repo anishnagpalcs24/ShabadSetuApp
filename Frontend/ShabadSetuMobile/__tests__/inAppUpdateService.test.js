@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 const mockCheckNeedsUpdate = jest.fn();
 const mockStartUpdate = jest.fn();
@@ -36,6 +36,7 @@ describe('Google Play In-App Updates & Notification Tap Navigation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Platform.OS = 'android';
+    NativeModules.RNDeviceInfo = { getVersion: () => '1.0.2' };
   });
 
   afterAll(() => {
@@ -54,6 +55,18 @@ describe('Google Play In-App Updates & Notification Tap Navigation', () => {
     const res = await checkPlayStoreUpdateAvailable();
     expect(res.available).toBe(false);
     expect(res.supported).toBe(false);
+  });
+
+  test('checkPlayStoreUpdateAvailable skips safely when RNDeviceInfo native module is missing', async () => {
+    const prev = NativeModules.RNDeviceInfo;
+    delete NativeModules.RNDeviceInfo;
+    try {
+      const res = await checkPlayStoreUpdateAvailable();
+      expect(res).toEqual({ available: false, supported: false });
+      expect(mockCheckNeedsUpdate).not.toHaveBeenCalled();
+    } finally {
+      NativeModules.RNDeviceInfo = prev;
+    }
   });
 
   test('startPlayStoreUpdate flexible attaches listener, installs on DOWNLOADED, and cleans up listener', async () => {

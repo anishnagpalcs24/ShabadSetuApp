@@ -25,7 +25,6 @@ import { EmptyState } from '../components/StateViews';
 import {
   IconArrowLeft,
   IconArrowRight,
-  IconBookOpen,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
@@ -264,129 +263,8 @@ export const BaniReaderScreen = ({ navigation, route }) => {
 
   const renderHeader = () => (
     <View style={styles.headerBlock}>
-      {fromSundarGutka ? (
-        <View
-          style={[
-            styles.sgBannerCard,
-            {
-              backgroundColor: colors.headerCardBg,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <View style={styles.sgBannerTop}>
-            <IconBookOpen size={30} color={colors.accent} />
-            <View style={{ flex: 1 }}>
-              <Text
-                style={[
-                  styles.sgBannerTitle,
-                  { color: isDark ? colors.text : '#FFFFFF' },
-                ]}
-              >
-                {baniMeta.name}
-              </Text>
-              <Text
-                style={[
-                  styles.sgBannerSub,
-                  { color: isDark ? colors.textSecondary : '#E2D5BA' },
-                ]}
-              >
-                {baniMeta.english}
-              </Text>
-            </View>
-          </View>
-
-          {sections && sections.length > 0 && (
-            <View
-              style={[
-                styles.ashtpadiBar,
-                {
-                  borderTopColor: isDark
-                    ? colors.border
-                    : 'rgba(255,255,255,0.15)',
-                },
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[
-                    styles.ashtpadiLabel,
-                    {
-                      color: isDark
-                        ? colors.textSecondary
-                        : 'rgba(255,255,255,0.7)',
-                    },
-                  ]}
-                >
-                  ASHTPADI
-                </Text>
-                <Pressable
-                  onPress={() => setShowAshtpadiModal(true)}
-                  style={[
-                    styles.ashtpadiSelect,
-                    isDark && {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      borderWidth: 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.ashtpadiSelectText,
-                      { color: isDark ? colors.text : colors.primary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {activeAshtpadiNum}. ਅਸਟਪਦੀ {activeAshtpadiNum} (
-                    {displayVerses.length} verses) ▾
-                  </Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.ashtpadiArrows}>
-                <Pressable
-                  disabled={activeAshtpadiNum <= 1}
-                  onPress={() => handleAshtpadiChange(activeAshtpadiNum - 1)}
-                  style={[
-                    styles.ashtpadiArrowBtn,
-                    {
-                      borderColor: isDark
-                        ? colors.border
-                        : 'rgba(255,255,255,0.35)',
-                    },
-                    { opacity: activeAshtpadiNum <= 1 ? 0.35 : 1 },
-                  ]}
-                >
-                  <IconChevronLeft
-                    size={16}
-                    color={isDark ? colors.text : '#FFFFFF'}
-                  />
-                </Pressable>
-                <Pressable
-                  disabled={activeAshtpadiNum >= sections.length}
-                  onPress={() => handleAshtpadiChange(activeAshtpadiNum + 1)}
-                  style={[
-                    styles.ashtpadiArrowBtn,
-                    {
-                      borderColor: isDark
-                        ? colors.border
-                        : 'rgba(255,255,255,0.35)',
-                      opacity: activeAshtpadiNum >= sections.length ? 0.35 : 1,
-                    },
-                  ]}
-                >
-                  <IconChevronRight
-                    size={16}
-                    color={isDark ? colors.text : '#FFFFFF'}
-                  />
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </View>
-      ) : (
-        <View style={styles.nitnemTitleBlock}>
+      <View style={styles.nitnemTitleBlock}>
+        {!fromSundarGutka && (
           <View
             style={[
               styles.badge,
@@ -400,12 +278,94 @@ export const BaniReaderScreen = ({ navigation, route }) => {
               ਨਿਤਨੇਮ ਬਾਣੀ
             </Text>
           </View>
-          <Text style={[styles.baniMainTitle, { color: colors.heading }]}>
-            {baniMeta.name}
-          </Text>
-          <Text style={[styles.baniMainSub, { color: colors.textSecondary }]}>
-            {baniMeta.english}
-          </Text>
+        )}
+        <Text style={[styles.baniMainTitle, { color: colors.heading }]}>
+          {baniMeta.name}
+        </Text>
+        <Text style={[styles.baniMainSub, { color: colors.textSecondary }]}>
+          {baniMeta.english}
+        </Text>
+      </View>
+
+      {sections && sections.length > 0 && (
+        <View
+          style={[
+            styles.ashtpadiBar,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[
+                styles.ashtpadiLabel,
+                { color: colors.textSecondary },
+              ]}
+            >
+              ASHTPADI
+            </Text>
+            <Pressable
+              onPress={() => setShowAshtpadiModal(true)}
+              style={[
+                styles.ashtpadiSelect,
+                {
+                  backgroundColor: isDark ? colors.surface_2 : colors.background,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.ashtpadiSelectText,
+                  { color: colors.text },
+                ]}
+                numberOfLines={1}
+              >
+                {activeAshtpadiNum}. ਅਸਟਪਦੀ {activeAshtpadiNum} (
+                {displayVerses.length} verses) ▾
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.ashtpadiArrows}>
+            <Pressable
+              disabled={activeAshtpadiNum <= 1}
+              onPress={() => handleAshtpadiChange(activeAshtpadiNum - 1)}
+              style={[
+                styles.ashtpadiArrowBtn,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: isDark ? colors.surface_2 : colors.background,
+                  opacity: activeAshtpadiNum <= 1 ? 0.35 : 1,
+                },
+              ]}
+            >
+              <IconChevronLeft
+                size={16}
+                color={colors.text}
+              />
+            </Pressable>
+            <Pressable
+              disabled={activeAshtpadiNum >= sections.length}
+              onPress={() => handleAshtpadiChange(activeAshtpadiNum + 1)}
+              style={[
+                styles.ashtpadiArrowBtn,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: isDark ? colors.surface_2 : colors.background,
+                  opacity: activeAshtpadiNum >= sections.length ? 0.35 : 1,
+                },
+              ]}
+            >
+              <IconChevronRight
+                size={16}
+                color={colors.text}
+              />
+            </Pressable>
+          </View>
         </View>
       )}
 
@@ -705,7 +665,7 @@ export const BaniReaderScreen = ({ navigation, route }) => {
             style={[
               styles.baniSheet,
               {
-                backgroundColor: isDark ? '#03152E' : colors.surface,
+                backgroundColor: colors.background,
                 borderColor: isDark ? '#334962' : colors.border,
               },
             ]}
@@ -1053,36 +1013,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginTop: 2,
   },
-  sgBannerCard: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: SPACING.base,
-    marginBottom: SPACING.base,
-  },
-  sgBannerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  sgBannerTitle: {
-    fontFamily: FONTS.gurbaniBold,
-    fontSize: 22,
-    color: '#FFFFFF',
-  },
-  sgBannerSub: {
-    fontFamily: FONTS.uiRegular,
-    fontSize: 14,
-    color: '#E2D5BA',
-  },
   ashtpadiBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 10,
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.15)',
+    marginTop: 4,
+    marginBottom: SPACING.sm,
+    padding: 12,
+    borderRadius: RADII.md,
+    borderWidth: 1,
   },
   ashtpadiLabel: {
     fontFamily: FONTS.uiSemiBold,

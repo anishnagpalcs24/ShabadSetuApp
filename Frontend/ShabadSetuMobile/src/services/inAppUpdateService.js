@@ -1,7 +1,10 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 function loadInAppUpdatesModule() {
   if (Platform.OS !== 'android') {
+    return null;
+  }
+  if (!NativeModules?.RNDeviceInfo) {
     return null;
   }
   try {
