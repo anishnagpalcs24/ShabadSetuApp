@@ -4,6 +4,7 @@ import liveStreamsService from "../services/liveStreamsService.js";
 export function useLiveStreams() {
   const [streams, setStreams] = useState([]);
   const [liveKirtanAudio, setLiveKirtanAudio] = useState(null);
+  const [streamingInfra, setStreamingInfra] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -16,6 +17,7 @@ export function useLiveStreams() {
       const data = await liveStreamsService.list();
       setStreams(data?.streams || []);
       setLiveKirtanAudio(data?.liveKirtanAudio || null);
+      setStreamingInfra(data?.streamingInfra || null);
     } catch (err) {
       if (!silent) {
         setError(err.message || "Failed to load live streams.");
@@ -34,6 +36,7 @@ export function useLiveStreams() {
   return {
     streams,
     liveKirtanAudio,
+    streamingInfra,
     loading,
     error,
     reload: load,

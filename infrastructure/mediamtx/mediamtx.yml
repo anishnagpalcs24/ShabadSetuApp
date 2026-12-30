@@ -1,0 +1,116 @@
+###############################################################################
+# ShabadSetu MediaMTX Configuration (Local Dev + Adaptable for Ubuntu VPS)
+# Version target: MediaMTX v1.11.3
+# Docs: https://mediamtx.org/docs/
+#
+# Environment variables are injected via docker-compose.yml / .env.
+# Do NOT put production domains, real secrets, or stream keys in this file.
+###############################################################################
+
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 512
+
+###############################################################################
+# Control API & Metrics
+# Bound to :9997 / :9998 inside the container so Docker port-forwarding works.
+# Host exposure is restricted to 127.0.0.1 in docker-compose.yml (NEVER public).
+###############################################################################
+api: yes
+apiAddress: :9997
+apiAllowOrigin: ""
+
+metrics: yes
+metricsAddress: :9998
+
+pprof: no
+
+###############################################################################
+# Authentication
+# Default: external HTTP auth against your LOCAL ShabadSetu backend.
+# Override via MTX_AUTHMETHOD / MTX_AUTHHTTPADDRESS in .env.
+#
+# For quick standalone OBS/WHIP tests without the backend running, set:
+#   MTX_AUTHMETHOD=internal
+# in your local .env (see docs/LOCAL_SETUP.md).
+###############################################################################
+authMethod: http
+authHTTPAddress: http://host.docker.internal:3000/api/v1/live-streams/mediamtx/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+# Used only when MTX_AUTHMETHOD=internal (credentials belong in .env, never here)
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: read
+      - action: api
+      - action: metrics
+
+###############################################################################
+# RTMP Ingest (OBS Studio, External Cameras, Encoders)
+###############################################################################
+rtmp: yes
+rtmpAddress: :1935
+rtmpEncryption: "no"
+
+###############################################################################
+# WebRTC / WHIP Ingest (Admin Portal Desktop & Mobile Browser Broadcasting)
+###############################################################################
+webrtc: yes
+webrtcAddress: :8889
+webrtcEncryption: no
+# Override in .env for VPS (e.g. https://admin.shabadsetu.in)
+webrtcAllowOrigin: "*"
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: yes
+# Overridden via MTX_WEBRTCADDITIONALHOSTS in .env (e.g. 127.0.0.1 locally or VPS public IP)
+webrtcAdditionalHosts:
+  - 127.0.0.1
+webrtcICEServers2:
+  - url: stun:stun.l.google.com:19302
+
+###############################################################################
+# HLS Output (Website HLS.js, React Native Mobile App, CDN Origin)
+###############################################################################
+hls: yes
+hlsAddress: :8888
+hlsEncryption: no
+hlsAllowOrigin: "*"
+hlsAlwaysRemux: yes
+hlsVariant: lowLatency
+hlsSegmentCount: 30
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsSegmentMaxSize: 50M
+hlsDirectory: ""
+
+# Disable unused protocols to reduce attack surface
+rtsp: no
+srt: no
+
+###############################################################################
+# Path Policies
+# Every broadcast uses a unique UUID path: shabadsetu/live/{streamId}
+###############################################################################
+pathDefaults:
+  source: publisher
+  overridePublisher: no
+  record: no
+
+paths:
+  # Canonical ShabadSetu UUID live stream paths (matches Backend buildMediaPath)
+  ~^shabadsetu/live/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$:
+    source: publisher
+    overridePublisher: no
+    runOnReady: sh /scripts/mediamtx-hook.sh ready "$MTX_PATH"
+    runOnReadyRestart: no
+    runOnNotReady: sh /scripts/mediamtx-hook.sh not_ready "$MTX_PATH"

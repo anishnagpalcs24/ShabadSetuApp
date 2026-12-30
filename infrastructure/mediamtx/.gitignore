@@ -1,0 +1,11 @@
+# Never commit real local or production secrets / runtime files
+.env
+.env.local
+.env.*.local
+coturn.conf
+nginx.conf
+*.key
+*.pem
+*.crt
+*.log
+recordings/

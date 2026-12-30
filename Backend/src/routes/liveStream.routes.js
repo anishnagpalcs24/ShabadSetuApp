@@ -12,7 +12,7 @@ const router = Router();
 
 const mediaMtxLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 180,
+  max: 3000,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

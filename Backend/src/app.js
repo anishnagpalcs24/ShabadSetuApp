@@ -156,8 +156,13 @@ app.get("/health", async (req, res) => {
 app.get("/api", (req, res) => res.json({ status: "healthy", message: "ShabadSetu Backend API v1" }));
 app.get("/", (req, res) => res.json({ status: "healthy", message: "ShabadSetu Backend API v1" }));
 
-// General API rate limiter
-app.use("/api/", apiLimiter);
+// General API rate limiter (skip internal MediaMTX callbacks which use their own limiter & secret auth)
+app.use("/api/", (req, res, next) => {
+  if (req.originalUrl?.startsWith("/api/v1/live-streams/mediamtx/")) {
+    return next();
+  }
+  return apiLimiter(req, res, next);
+});
 
 // Mount API v1 routes
 app.use("/api/v1", routes);

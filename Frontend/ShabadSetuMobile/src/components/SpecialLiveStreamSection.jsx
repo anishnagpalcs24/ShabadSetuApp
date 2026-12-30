@@ -207,9 +207,11 @@ export const SpecialLiveStreamSection = ({
   const liveStreams = useMemo(
     () =>
       Array.isArray(streams)
-        ? streams.filter(
-            item => item && String(item.status || '').toLowerCase() === 'live',
-          )
+        ? streams.filter((item) => {
+            if (!item || item.is_featured === false) return false;
+            const st = String(item.status || '').toLowerCase();
+            return st === 'live' || st === 'reconnecting';
+          })
         : [],
     [streams],
   );

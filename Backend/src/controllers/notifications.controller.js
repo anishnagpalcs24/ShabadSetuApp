@@ -1,5 +1,4 @@
 import notificationService from "../services/notification.service.js";
-import hukamnamaScheduler from "../services/hukamnamaScheduler.service.js";
 import adminPortalService from "../services/adminPortal.service.js";
 import { sendSuccess } from "../utils/api-response.js";
 
@@ -31,7 +30,6 @@ export const registerMobileDevice = async (req, res, next) => {
 
 export const getMobileNotifications = async (req, res, next) => {
   try {
-    await hukamnamaScheduler.ensureTodayHukamnamaSynced().catch(() => null);
     const data = await notificationService.listForMobileDevice({
       deviceId: req.query.deviceId,
       deviceToken: readDeviceToken(req),

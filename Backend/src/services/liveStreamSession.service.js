@@ -9,6 +9,28 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NATIVE_SOURCE_TYPES = new Set(["webrtc", "rtmp"]);
 const MEDIA_PATH_REGEX = /^shabadsetu\/live\/([0-9a-f-]{36})$/i;
+const READ_AUTH_CACHE_TTL_MS = 15_000;
+const readAuthCache = new Map();
+
+const getCachedReadAuth = (streamId) => {
+  const entry = readAuthCache.get(streamId);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    readAuthCache.delete(streamId);
+    return null;
+  }
+  return entry.result;
+};
+
+const setCachedReadAuth = (streamId, result) => {
+  if (readAuthCache.size > 500) {
+    readAuthCache.clear();
+  }
+  readAuthCache.set(streamId, {
+    result,
+    expiresAt: Date.now() + READ_AUTH_CACHE_TTL_MS,
+  });
+};
 
 export const hashPublishCredential = (rawSecret) =>
   crypto.createHash("sha256").update(String(rawSecret || "")).digest("hex");
@@ -316,6 +338,9 @@ export const liveStreamSessionService = {
       return { session: createdSession, updatedStream: updatedStreamRes.rows[0] };
     });
 
+    // Clear read-auth cache so restarting a previously ended stream works immediately
+    readAuthCache.delete(stream.id);
+
     await recordAdminAudit({
       adminId: admin?.id || null,
       adminEmail: admin?.email || null,
@@ -417,6 +442,9 @@ export const liveStreamSessionService = {
       [stream.id, admin?.id || null]
     );
 
+    // Clear read-auth cache immediately on explicit stop
+    readAuthCache.delete(stream.id);
+
     await recordAdminAudit({
       adminId: admin?.id || null,
       adminEmail: admin?.email || null,
@@ -462,15 +490,22 @@ export const liveStreamSessionService = {
     const streamId = pathMatch[1];
 
     // Public HLS viewer reads are permitted for valid non-deleted native streams
+    // (short 15s cache prevents LL-HLS part requests from hammering PostgreSQL)
     if (action === "read") {
+      const cached = getCachedReadAuth(streamId);
+      if (cached) {
+        return cached;
+      }
       const { rows } = await db.query(
         `SELECT id, status FROM live_streams WHERE id = $1 LIMIT 1`,
         [streamId]
       );
-      if (!rows[0] || rows[0].status === "ended" || rows[0].status === "failed") {
-        return { allowed: false, statusCode: 403, reason: "stream_not_active" };
-      }
-      return { allowed: true, statusCode: 200, reason: "public_read_allowed" };
+      const result =
+        !rows[0] || rows[0].status === "ended" || rows[0].status === "failed"
+          ? { allowed: false, statusCode: 403, reason: "stream_not_active" }
+          : { allowed: true, statusCode: 200, reason: "public_read_allowed" };
+      setCachedReadAuth(streamId, result);
+      return result;
     }
 
     if (action !== "publish") {

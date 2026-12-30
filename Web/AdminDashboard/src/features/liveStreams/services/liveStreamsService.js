@@ -18,6 +18,21 @@ export const liveStreamsService = {
       body: payload,
     }),
 
+  getById: (id) => apiRequest(`/admin/live-streams/${id}`),
+
+  getStatus: (id) => apiRequest(`/admin/live-streams/${id}/status`),
+
+  createSession: (id, sourceType) =>
+    apiRequest(`/admin/live-streams/${id}/session`, {
+      method: "POST",
+      body: sourceType ? { sourceType } : {},
+    }),
+
+  stopSession: (id) =>
+    apiRequest(`/admin/live-streams/${id}/stop`, {
+      method: "POST",
+    }),
+
   end: (id) =>
     apiRequest(`/admin/live-streams/${id}/end`, {
       method: "POST",

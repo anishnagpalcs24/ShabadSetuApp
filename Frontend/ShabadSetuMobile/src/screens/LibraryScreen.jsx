@@ -108,10 +108,13 @@ export const LibraryScreen = ({ navigation, route }) => {
     const pageNumber = parseInt(item?.pageNumber || item?.page_number, 10) || 1;
     const lineId = item?.lineId || item?.line_id;
     navigateToAng(sourceCode, pageNumber);
-    navigation.navigate('ReaderTab', {
-      source: sourceCode,
-      ang: pageNumber,
-      highlight: lineId,
+    navigation.navigate('MainTabs', {
+      screen: 'ReaderTab',
+      params: {
+        source: sourceCode,
+        ang: pageNumber,
+        highlight: lineId,
+      },
     });
   };
 
@@ -327,7 +330,7 @@ export const LibraryScreen = ({ navigation, route }) => {
               title="No bookmarks saved yet"
               message="Double-tap any verse in the Gurbani Reader or Gutka to bookmark verses here for contemplation."
               actionLabel="Open Gurbani Reader"
-              onAction={() => navigation.navigate('ReaderTab')}
+              onAction={() => navigation.navigate('MainTabs', { screen: 'ReaderTab' })}
             />
           ) : (
             <View style={styles.listCol}>
@@ -532,7 +535,7 @@ export const LibraryScreen = ({ navigation, route }) => {
               title="No notes written yet"
               message="Double-tap any verse while reading to save personal contemplation notes."
               actionLabel="Explore Reader"
-              onAction={() => navigation.navigate('ReaderTab')}
+              onAction={() => navigation.navigate('MainTabs', { screen: 'ReaderTab' })}
             />
           ) : (
             <View style={styles.listCol}>
@@ -644,7 +647,7 @@ export const LibraryScreen = ({ navigation, route }) => {
                 title="No reading history recorded"
                 message="Your recently opened Angs and Nitnem Banis will appear here for easy resumption."
                 actionLabel="Start Reading"
-                onAction={() => navigation.navigate('ReaderTab')}
+                onAction={() => navigation.navigate('MainTabs', { screen: 'ReaderTab' })}
               />
             ) : (
               history.map((h, idx) => (

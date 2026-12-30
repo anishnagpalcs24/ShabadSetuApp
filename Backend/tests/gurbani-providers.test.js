@@ -1,24 +1,34 @@
-import { test, describe, afterEach } from "node:test";
+import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import app from "../src/app.js";
+import db from "../src/config/db.js";
 import gurbaniService from "../src/services/gurbani.service.js";
 import searchService from "../src/services/search.service.js";
 import nitnemService from "../src/services/nitnem.service.js";
 import gurbaninowService, { GurbaniNowService } from "../src/services/gurbaninow.service.js";
 import gurbanisoulService, { GurbaniSoulService } from "../src/services/gurbanisoul.service.js";
 import igranthService from "../src/services/igranth.service.js";
+import hukamnamaCache from "../src/services/hukamnamaCache.service.js";
 
 const originalFetch = global.fetch;
+const originalDbQuery = db.query.bind(db);
+
+beforeEach(() => {
+  db.query = async () => ({ rows: [] });
+  hukamnamaCache.clearHukamnamaMemoryCache();
+});
 
 afterEach(() => {
   global.fetch = originalFetch;
+  db.query = originalDbQuery;
   gurbaninowService.cache.cache.clear();
   gurbaninowService.inFlight.clear();
   gurbanisoulService.cache.clear();
   gurbanisoulService.inFlight.clear();
   igranthService.cache.cache.clear();
   igranthService.inFlight.clear();
+  hukamnamaCache.clearHukamnamaMemoryCache();
 });
 
 describe("Gurbani Provider Architecture (GurbaniNow Primary, iGranth + Gurbani Soul Hukamnama)", () => {

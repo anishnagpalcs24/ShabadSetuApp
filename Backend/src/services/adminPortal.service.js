@@ -1311,7 +1311,9 @@ export const adminPortalService = {
       dbHealthy,
       adminsRes,
     ] = await Promise.all([
-      db.query(`SELECT setting_key, setting_value, updated_at FROM app_settings ORDER BY setting_key`),
+      db.query(
+        `SELECT setting_key, setting_value, updated_at FROM app_settings WHERE setting_key NOT LIKE 'hukamnama_cache:%' ORDER BY setting_key`
+      ),
       db.query(
         `
         SELECT id, event_id, event_type, payment_id, order_id, processing_status, processed_at

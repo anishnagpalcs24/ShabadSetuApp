@@ -252,6 +252,7 @@ export const NotificationProvider = ({ children, navigationRef }) => {
               await displayForegroundPushNotice(remoteMessage);
               if (active) {
                 refreshNotifications({ silent: true });
+                refreshLiveStreams();
               }
             });
             if (typeof unsubMsg === 'function') {

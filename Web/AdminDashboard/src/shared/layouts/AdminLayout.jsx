@@ -94,15 +94,21 @@ export function AdminLayout() {
   }, [theme]);
 
   useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape" && sidebarOpen) {
+        setSidebarOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [sidebarOpen]);
 
   useEffect(() => {
     if (admin?.role !== "super_admin") {
@@ -150,6 +156,14 @@ export function AdminLayout() {
 
   return (
     <div className={`admin-shell ${collapsed ? "collapsed" : ""}`}>
+      {sidebarOpen ? (
+        <button
+          type="button"
+          className="sidebar-backdrop"
+          aria-label="Close navigation menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      ) : null}
       <aside className={`admin-sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
           <img
@@ -256,25 +270,9 @@ export function AdminLayout() {
             >
               <Menu size={18} />
             </button>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.06em",
-                  color: "var(--text-muted)",
-                }}
-              >
-                Admin /
-              </span>
-              <span
-                style={{
-                  fontSize: 14,
-                  fontWeight: 700,
-                  color: "var(--navy)",
-                }}
-              >
+            <div className="topbar-breadcrumb">
+              <span className="topbar-breadcrumb-prefix">Admin /</span>
+              <span className="topbar-breadcrumb-title">
                 {currentModule?.label || "Control Center"}
               </span>
             </div>
@@ -285,8 +283,8 @@ export function AdminLayout() {
               onClick={() => setCmdOpen(true)}
               aria-label="Open command palette"
             >
-              <Search size={13} />
-              <span>Quick Jump</span>
+              <Search size={14} />
+              <span className="cmd-trigger-label">Quick Jump</span>
               <kbd className="kbd-hint">Ctrl+K</kbd>
             </button>
           </div>
@@ -303,14 +301,16 @@ export function AdminLayout() {
               >
                 <span className="live-dot" aria-hidden="true" />
                 <span>
-                  {liveSummary === null ? "—" : liveSummary.liveUsers} Live Users
+                  {liveSummary === null ? "—" : liveSummary.liveUsers}{" "}
+                  <span className="live-users-label-long">Live Users</span>
+                  <span className="live-users-label-short">Live</span>
                 </span>
               </span>
             ) : null}
 
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm topbar-icon-btn"
               onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
               title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
               aria-label="Toggle color theme"
@@ -319,13 +319,13 @@ export function AdminLayout() {
             </button>
 
             <span
-              className={`role-chip ${
+              className={`role-chip topbar-role-chip ${
                 admin?.role === "super_admin" ? "role-chip-gold" : ""
               }`}
             >
               {admin?.role === "super_admin" ? "Super Admin" : "Admin"}
             </span>
-            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            <span className="topbar-username">
               {admin?.username ? `@${admin.username}` : admin?.email}
             </span>
           </div>

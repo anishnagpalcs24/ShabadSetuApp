@@ -1,0 +1,64 @@
+services:
+  mediamtx:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: shabadsetu/mediamtx:1.11.3-local
+    container_name: shabadsetu-mediamtx
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      # Lets the container reach your local Express backend on Windows/Linux
+      - "host.docker.internal:host-gateway"
+    environment:
+      - MTX_AUTHMETHOD=${MTX_AUTHMETHOD:-http}
+      - MTX_AUTHHTTPADDRESS=${BACKEND_BASE_URL:-http://host.docker.internal:3000}/api/v1/live-streams/mediamtx/auth
+      - MTX_WEBRTCADDITIONALHOSTS=${MEDIAMTX_PUBLIC_HOST:-127.0.0.1}
+      - MTX_WEBRTCALLOWORIGIN=${WEBRTC_ALLOW_ORIGIN:-*}
+      - BACKEND_BASE_URL=${BACKEND_BASE_URL:-http://host.docker.internal:3000}
+      - MEDIAMTX_WEBHOOK_SECRET=${MEDIAMTX_WEBHOOK_SECRET:-}
+    ports:
+      # RTMP ingest (OBS Studio / external cameras)
+      - "1935:1935/tcp"
+      # WebRTC ICE media (UDP & TCP fallback)
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+      # HLS playback (accessible locally and on LAN for mobile device testing)
+      - "8888:8888/tcp"
+      # WHIP / WebRTC signaling endpoint (local browser testing; proxy behind TLS on VPS)
+      - "8889:8889/tcp"
+      # Control API & Metrics — ALWAYS bound to host loopback only (never expose publicly)
+      - "127.0.0.1:9997:9997/tcp"
+      - "127.0.0.1:9998:9998/tcp"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+      - ./scripts/mediamtx-hook.sh:/scripts/mediamtx-hook.sh:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9997/v3/paths/list"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  # Optional self-hosted STUN/TURN relay (mainly for restrictive NAT / VPS deployments).
+  # Enable with: docker compose --profile turn up -d
+  coturn:
+    image: coturn/coturn:4.6.3
+    container_name: shabadsetu-coturn
+    profiles: ["turn"]
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./coturn.conf:/etc/coturn/turnserver.conf:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

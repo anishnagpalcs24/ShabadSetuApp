@@ -668,6 +668,14 @@ export async function fetchActiveLiveStreams() {
   return Array.isArray(data?.streams) ? data.streams : [];
 }
 
+export async function fetchLiveStreamStatus(streamId) {
+  if (!streamId) return null;
+  const data = await requestMobileBackend(
+    `/live-streams/${encodeURIComponent(streamId)}/status`,
+  );
+  return data?.status || null;
+}
+
 export async function submitUserFeedback({
   category = 'feedback',
   subject,
@@ -701,5 +709,6 @@ export default {
   markAllNotificationsRead,
   fetchPublishedAppContent,
   fetchActiveLiveStreams,
+  fetchLiveStreamStatus,
   submitUserFeedback,
 };

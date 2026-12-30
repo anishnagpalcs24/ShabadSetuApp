@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
+  Camera,
   Edit3,
   ExternalLink,
   ImagePlus,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Square,
   Trash2,
+  Tv,
 } from "lucide-react";
 import useLiveStreams from "../hooks/useLiveStreams.js";
 import liveStreamsService from "../services/liveStreamsService.js";
+import DirectBroadcastStudio from "../components/DirectBroadcastStudio.jsx";
+import ObsBroadcastPanel from "../components/ObsBroadcastPanel.jsx";
 import { useToast } from "../../../shared/context/toastContextObject.js";
 import PageHero from "../../../shared/components/PageHero.jsx";
 import StatCard from "../../../shared/components/StatCard.jsx";
@@ -79,10 +84,25 @@ function extractYouTubeId(rawUrl) {
   }
 }
 
+const SOURCE_TYPE_META = {
+  webrtc: { label: "Direct Admin", short: "WebRTC", icon: Camera },
+  rtmp: { label: "External OBS / Camera", short: "OBS / RTMP", icon: Radio },
+  youtube: { label: "YouTube (Legacy)", short: "YouTube", icon: Tv },
+};
+
+function statusToBadgeVariant(status) {
+  if (status === "live") return "active";
+  if (status === "scheduled" || status === "starting" || status === "reconnecting") return "scheduled";
+  if (status === "failed") return "danger";
+  if (status === "ended" || status === "offline") return "neutral";
+  return "draft";
+}
+
 const EMPTY_STREAM_FORM = {
   id: null,
   title: "",
   description: "",
+  sourceType: "webrtc",
   youtubeUrl: "",
   thumbnailUrl: "",
   initialThumbnailUrl: "",
@@ -93,9 +113,10 @@ const EMPTY_STREAM_FORM = {
 
 export function LiveStreamsPage() {
   const toast = useToast();
-  const { streams, loading, error, reload } = useLiveStreams();
+  const { streams, streamingInfra, loading, error, reload } = useLiveStreams();
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [studioStream, setStudioStream] = useState(null);
   const [form, setForm] = useState(EMPTY_STREAM_FORM);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -113,14 +134,22 @@ export function LiveStreamsPage() {
     [streams]
   );
 
-  // Auto-poll live stream status while any stream is live so YouTube auto-end updates the UI automatically
+  const activeOrPendingStream = useMemo(
+    () =>
+      streams.find((s) =>
+        ["live", "starting", "reconnecting"].includes(s.status)
+      ) || null,
+    [streams]
+  );
+
+  // Auto-poll live stream status while any stream is starting, live, or reconnecting
   useEffect(() => {
-    if (!activeLiveStream) return undefined;
+    if (!activeOrPendingStream) return undefined;
     const timer = window.setInterval(() => {
       reload({ silent: true });
-    }, 30000);
+    }, activeOrPendingStream.status === "live" ? 30000 : 8000);
     return () => window.clearInterval(timer);
-  }, [activeLiveStream, reload]);
+  }, [activeOrPendingStream, reload]);
   const scheduledStreams = useMemo(
     () => streams.filter((s) => s.status === "scheduled"),
     [streams]
@@ -183,10 +212,13 @@ export function LiveStreamsPage() {
       row.thumbnail_url && row.thumbnail_url !== autoYtThumb;
 
     const nextThumb = hasCustomThumb ? row.thumbnail_url : "";
+    const rowSource =
+      row.source_type || (row.youtube_video_id ? "youtube" : "rtmp");
     setForm({
       id: row.id,
       title: row.title || "",
       description: row.description || "",
+      sourceType: rowSource,
       youtubeUrl: row.youtube_url || "",
       thumbnailUrl: nextThumb,
       initialThumbnailUrl: nextThumb,
@@ -247,10 +279,12 @@ export function LiveStreamsPage() {
     setBusy(true);
     try {
       const trimmedThumb = form.thumbnailUrl.trim();
+      const isNative = form.sourceType === "webrtc" || form.sourceType === "rtmp";
       const payload = {
         title: form.title.trim(),
         description: form.description.trim(),
-        youtubeUrl: form.youtubeUrl.trim(),
+        sourceType: form.sourceType,
+        youtubeUrl: form.sourceType === "youtube" ? form.youtubeUrl.trim() : "",
         status: form.status,
         scheduledStartAt: form.scheduledStartAt
           ? new Date(form.scheduledStartAt).toISOString()
@@ -267,21 +301,29 @@ export function LiveStreamsPage() {
         setPreviewId(res?.stream?.id || form.id);
         notifyStreamResult(
           toast,
-          form.status === "live"
+          isNative && payload.status === "live"
+            ? `"${payload.title}" saved as Starting — connect broadcaster to go LIVE.`
+            : payload.status === "live"
             ? `"${payload.title}" is now Live.`
             : "Live stream updated.",
           res?.notificationDispatch
         );
       } else {
         const res = await liveStreamsService.create(payload);
-        setPreviewId(res?.stream?.id || null);
+        const created = res?.stream || null;
+        setPreviewId(created?.id || null);
         notifyStreamResult(
           toast,
-          form.status === "live"
+          isNative
+            ? `"${payload.title}" created. Ready to broadcast!`
+            : payload.status === "live"
             ? `"${payload.title}" is now Live.`
             : "Live stream scheduled.",
           res?.notificationDispatch
         );
+        if (isNative && created) {
+          setStudioStream(created);
+        }
       }
       setModalOpen(false);
       setForm(EMPTY_STREAM_FORM);
@@ -295,6 +337,11 @@ export function LiveStreamsPage() {
   };
 
   const handleQuickStartLive = async (row) => {
+    const rowSource = row.source_type || (row.youtube_video_id ? "youtube" : "rtmp");
+    if (rowSource === "webrtc" || rowSource === "rtmp") {
+      setStudioStream(row);
+      return;
+    }
     if (submitLockRef.current) return;
     submitLockRef.current = true;
     setBusy(true);
@@ -387,7 +434,7 @@ export function LiveStreamsPage() {
     <div className="stack">
       <PageHero
         title="Live Streams"
-        subtitle="Manage YouTube Live streams, schedule upcoming broadcasts, and auto-sync ended YouTube events"
+        subtitle="Broadcast Live Kirtan directly from your browser, connect OBS / external cameras via RTMP, or manage legacy YouTube Live events"
         actions={
           <div className="row" style={{ gap: 8 }}>
             <button
@@ -397,7 +444,7 @@ export function LiveStreamsPage() {
               onClick={handleSyncYouTube}
             >
               <RefreshCw size={15} />
-              <span>{syncingYouTube ? "Checking..." : "Sync YouTube"}</span>
+              <span>{syncingYouTube ? "Syncing..." : "Sync Status"}</span>
             </button>
             <button type="button" className="btn ac-add-btn" onClick={openAddModal}>
               <Plus size={16} />
@@ -406,6 +453,13 @@ export function LiveStreamsPage() {
           </div>
         }
       />
+
+      {streamingInfra && !streamingInfra.configured ? (
+        <StateNotice
+          type="info"
+          message="Native MediaMTX server URLs are not configured on the backend yet. You can still create WebRTC/OBS streams and manage YouTube broadcasts; configure MEDIAMTX_PUBLIC_HLS_BASE_URL, MEDIAMTX_PUBLIC_WHIP_BASE_URL, and MEDIAMTX_PUBLIC_RTMP_INGEST_URL after deploying MediaMTX."
+        />
+      ) : null}
 
       {error ? <StateNotice type="error" message={error} onRetry={reload} /> : null}
 
@@ -434,15 +488,7 @@ export function LiveStreamsPage() {
             Stream Preview
           </h2>
           <StatusBadge
-            status={
-              previewStatus === "live"
-                ? "active"
-                : previewStatus === "scheduled"
-                ? "scheduled"
-                : previewStatus === "ended"
-                ? "neutral"
-                : "draft"
-            }
+            status={statusToBadgeVariant(previewStatus)}
             label={previewStatus}
           />
         </div>
@@ -490,7 +536,27 @@ export function LiveStreamsPage() {
               ) : null}
             </div>
 
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {selectedPreviewStream &&
+              (selectedPreviewStream.source_type === "webrtc" ||
+                selectedPreviewStream.source_type === "rtmp") ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setStudioStream(selectedPreviewStream)}
+                >
+                  {selectedPreviewStream.source_type === "webrtc" ? (
+                    <Camera size={13} />
+                  ) : (
+                    <Radio size={13} />
+                  )}
+                  <span>
+                    {selectedPreviewStream.source_type === "webrtc"
+                      ? "Open Broadcast Studio"
+                      : "OBS / RTMP Setup"}
+                  </span>
+                </button>
+              ) : null}
               {selectedPreviewStream?.youtube_url ? (
                 <a
                   href={selectedPreviewStream.youtube_url}
@@ -534,7 +600,7 @@ export function LiveStreamsPage() {
           </div>
 
           <div className="ac-segmented" role="group" aria-label="Filter stream status">
-            {["all", "live", "scheduled", "ended"].map((key) => (
+            {["all", "live", "starting", "reconnecting", "scheduled", "offline", "ended"].map((key) => (
               <button
                 key={key}
                 type="button"
@@ -584,18 +650,28 @@ export function LiveStreamsPage() {
               ),
             },
             {
+              key: "source_type",
+              header: "Source",
+              sortValue: (r) => r.source_type || "youtube",
+              render: (r) => {
+                const meta =
+                  SOURCE_TYPE_META[r.source_type || (r.youtube_video_id ? "youtube" : "rtmp")] ||
+                  SOURCE_TYPE_META.youtube;
+                return (
+                  <StatusBadge
+                    status={r.source_type === "youtube" ? "neutral" : "active"}
+                    label={meta.short}
+                  />
+                );
+              },
+            },
+            {
               key: "status",
               header: "Status",
               sortValue: (r) => r.status,
               render: (r) => (
                 <StatusBadge
-                  status={
-                    r.status === "live"
-                      ? "active"
-                      : r.status === "scheduled"
-                      ? "scheduled"
-                      : "neutral"
-                  }
+                  status={statusToBadgeVariant(r.status)}
                   label={r.status}
                 />
               ),
@@ -620,7 +696,22 @@ export function LiveStreamsPage() {
                     <Edit3 size={13} />
                     <span>Edit</span>
                   </button>
-                  {r.status === "scheduled" ? (
+                  {(r.source_type === "webrtc" || r.source_type === "rtmp") &&
+                  r.status !== "ended" ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={busy}
+                      onClick={() => setStudioStream(r)}
+                    >
+                      {r.source_type === "webrtc" ? (
+                        <Camera size={13} />
+                      ) : (
+                        <Radio size={13} />
+                      )}
+                      <span>{r.source_type === "webrtc" ? "Broadcast" : "OBS Key"}</span>
+                    </button>
+                  ) : r.status === "scheduled" ? (
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -660,17 +751,39 @@ export function LiveStreamsPage() {
         />
       </section>
 
-      {/* Add / Edit YouTube Live Stream Modal (Live Streams ONLY — no audio/fallback options) */}
+      {/* Add / Edit Live Stream Modal (Preserves all metadata fields + adds Source Selector) */}
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={form.id ? "Edit Live Stream" : "Add New Live Stream"}
       >
         <p className="ac-modal-sub">
-          Configure YouTube Live stream details and schedule (thumbnail is optional — uses the YouTube video thumbnail if omitted)
+          Choose your broadcasting source and configure stream details, thumbnail, and schedule.
         </p>
 
         <form onSubmit={handleSubmitStream} className="stack">
+          {/* Broadcasting Source Selector */}
+          <div className="field">
+            <label>Broadcasting Source</label>
+            <div className="grid-3 source-picker-grid" style={{ gap: 8 }}>
+              {Object.entries(SOURCE_TYPE_META).map(([key, meta]) => {
+                const Icon = meta.icon;
+                const active = form.sourceType === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, sourceType: key }))}
+                    className={`btn source-picker-btn ${active ? "btn-primary" : "btn-secondary"}`}
+                  >
+                    <Icon size={16} />
+                    <span>{meta.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="field">
             <label htmlFor="ls-title">Stream Title</label>
             <input
@@ -684,23 +797,40 @@ export function LiveStreamsPage() {
             />
           </div>
 
-          <div className="field">
-            <label htmlFor="ls-youtube">YouTube Live URL</label>
-            <input
-              id="ls-youtube"
-              className="input"
-              type="url"
-              required
-              placeholder="https://www.youtube.com/watch?v=..."
-              value={form.youtubeUrl}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, youtubeUrl: e.target.value }))
-              }
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          </div>
+          {form.sourceType === "youtube" ? (
+            <div className="field">
+              <label htmlFor="ls-youtube">YouTube Live URL</label>
+              <input
+                id="ls-youtube"
+                className="input"
+                type="url"
+                required
+                placeholder="https://www.youtube.com/watch?v=..."
+                value={form.youtubeUrl}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, youtubeUrl: e.target.value }))
+                }
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 8,
+                background: "var(--surface-alt, #f8fafc)",
+                border: "1px solid var(--border, #e2e8f0)",
+                fontSize: 12.5,
+                color: "var(--text-secondary)",
+              }}
+            >
+              {form.sourceType === "webrtc"
+                ? "After saving, the Direct Broadcast Studio will open so you can preview your camera/mic and publish live via WebRTC/WHIP."
+                : "After saving, the OBS / External Camera panel will open to generate your private RTMP server URL and stream key."}
+            </div>
+          )}
 
           <div className="grid-2">
             <div className="field">
@@ -714,12 +844,21 @@ export function LiveStreamsPage() {
                 }
               >
                 <option value="scheduled">Scheduled</option>
-                <option value="live">Live Now</option>
+                <option value="starting">Starting</option>
+                <option value="live">
+                  {form.sourceType === "youtube" ? "Live Now" : "Live (confirmed by server)"}
+                </option>
+                <option value="offline">Offline</option>
                 <option value="ended">Ended</option>
               </select>
-              {form.status === "live" ? (
+              {form.status === "live" && form.sourceType === "youtube" ? (
                 <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 4 }}>
                   Going Live automatically notifies users with stream title, YouTube link, thumbnail, and start time.
+                </div>
+              ) : null}
+              {form.status === "live" && form.sourceType !== "youtube" ? (
+                <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                  Native broadcasts transition to LIVE automatically only once MediaMTX confirms your publisher stream.
                 </div>
               ) : null}
             </div>
@@ -819,6 +958,27 @@ export function LiveStreamsPage() {
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      {/* Native Broadcast Studio / OBS Credentials Modal */}
+      <ModalDialog
+        open={Boolean(studioStream)}
+        onClose={() => setStudioStream(null)}
+        title={studioStream?.title || "Broadcast Studio"}
+      >
+        {studioStream?.source_type === "webrtc" ? (
+          <DirectBroadcastStudio
+            stream={studioStream}
+            toast={toast}
+            onStreamChanged={() => reload({ silent: true })}
+          />
+        ) : studioStream?.source_type === "rtmp" ? (
+          <ObsBroadcastPanel
+            stream={studioStream}
+            toast={toast}
+            onStreamChanged={() => reload({ silent: true })}
+          />
+        ) : null}
       </ModalDialog>
 
       <ConfirmDialog
