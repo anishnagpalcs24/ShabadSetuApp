@@ -10,6 +10,7 @@ import paymentsRoutes from "./payments.routes.js";
 import adminRoutes from "./admin.routes.js";
 import analyticsRoutes from "./analytics.routes.js";
 import notificationsRoutes from "./notifications.routes.js";
+import liveStreamRoutes from "./liveStream.routes.js";
 import mobileExtrasRoutes from "./mobileExtras.routes.js";
 import cronRoutes from "./cron.routes.js";
 import { checkDbHealth } from "../config/db.js";
@@ -64,6 +65,7 @@ router.get("/hukamnama/:year/:month/:day", (req, res, next) => {
 router.use("/seva", sevaRoutes);
 router.use("/analytics", analyticsRoutes);
 router.use("/notifications", notificationsRoutes);
+router.use("/live-streams", liveStreamRoutes);
 router.use("/", mobileExtrasRoutes);
 
 // Admin Manager Portal APIs

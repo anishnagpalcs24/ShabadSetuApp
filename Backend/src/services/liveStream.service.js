@@ -3,11 +3,28 @@ import notificationService from "./notification.service.js";
 import { recordAdminAudit } from "../middleware/adminAuth.js";
 import AppError from "../utils/app-error.js";
 import logger from "../utils/logger.js";
+import {
+  buildMediaPath,
+  buildPublicHlsUrl,
+  getStreamingInfraConfigSummary,
+  kickMediaMtxPath,
+  liveStreamSessionService,
+  toPublicStreamDto,
+} from "./liveStreamSession.service.js";
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_STREAM_STATUSES = new Set(["scheduled", "live", "ended"]);
+const ALLOWED_STREAM_STATUSES = new Set([
+  "scheduled",
+  "starting",
+  "live",
+  "reconnecting",
+  "offline",
+  "ended",
+  "failed",
+]);
+const ALLOWED_SOURCE_TYPES = new Set(["webrtc", "rtmp", "youtube"]);
 const MAX_THUMBNAIL_BYTES = 1_500_000; // 1.5 MB
 
 let ytSyncPromise = null;
@@ -454,7 +471,15 @@ export const liveStreamService = {
         FROM live_streams
         ${whereSql}
         ORDER BY
-          CASE status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END,
+          CASE status
+            WHEN 'live' THEN 0
+            WHEN 'reconnecting' THEN 1
+            WHEN 'starting' THEN 2
+            WHEN 'scheduled' THEN 3
+            WHEN 'offline' THEN 4
+            WHEN 'failed' THEN 5
+            ELSE 6
+          END,
           COALESCE(started_at, scheduled_start_at, created_at) DESC
         LIMIT 100
         `,
@@ -468,6 +493,26 @@ export const liveStreamService = {
     return {
       streams: streamsRes.rows,
       liveKirtanAudio: kirtanSettingRes.rows[0]?.setting_value || null,
+      streamingInfra: getStreamingInfraConfigSummary(),
+    };
+  },
+
+  async getStreamByIdForAdmin(id) {
+    if (!UUID_REGEX.test(String(id || "").trim())) {
+      throw new AppError("Valid live stream ID is required.", 400);
+    }
+    const { rows } = await db.query(
+      `SELECT * FROM live_streams WHERE id = $1 LIMIT 1`,
+      [id]
+    );
+    if (!rows[0]) {
+      throw new AppError("Live stream record not found.", 404);
+    }
+    const latestSession = await liveStreamSessionService.getLatestSessionForStream(id);
+    return {
+      stream: rows[0],
+      latestSession,
+      streamingInfra: getStreamingInfraConfigSummary(),
     };
   },
 
@@ -475,26 +520,96 @@ export const liveStreamService = {
     const { rows } = await db.query(
       `
       SELECT
-        id, title, description, youtube_url, youtube_video_id,
-        stream_url,
-        COALESCE(
-          NULLIF(BTRIM(thumbnail_url), ''),
-          CASE
-            WHEN youtube_video_id IS NOT NULL AND BTRIM(youtube_video_id) <> ''
-            THEN 'https://img.youtube.com/vi/' || youtube_video_id || '/hqdefault.jpg'
-            ELSE NULL
-          END
-        ) AS thumbnail_url,
-        status, scheduled_start_at,
-        started_at, is_featured
+        id, title, description, source_type, media_path,
+        playback_protocol, playback_url,
+        youtube_url, youtube_video_id, stream_url,
+        thumbnail_url, status, scheduled_start_at,
+        started_at, ended_at, is_featured
       FROM live_streams
-      WHERE status IN ('live', 'scheduled')
-      ORDER BY CASE status WHEN 'live' THEN 0 ELSE 1 END,
-               COALESCE(started_at, scheduled_start_at, created_at) ASC
+      WHERE status IN ('live', 'reconnecting', 'scheduled')
+      ORDER BY
+        CASE status
+          WHEN 'live' THEN 0
+          WHEN 'reconnecting' THEN 1
+          ELSE 2
+        END,
+        COALESCE(started_at, scheduled_start_at, created_at) ASC
       LIMIT 10
       `
     );
-    return rows;
+    return rows.map(toPublicStreamDto);
+  },
+
+  async getPublicStreamPlayback(id) {
+    if (!UUID_REGEX.test(String(id || "").trim())) {
+      throw new AppError("Valid live stream ID is required.", 400);
+    }
+    const { rows } = await db.query(
+      `
+      SELECT
+        id, title, description, source_type, media_path,
+        playback_protocol, playback_url,
+        youtube_url, youtube_video_id, stream_url,
+        thumbnail_url, status, scheduled_start_at,
+        started_at, ended_at, is_featured
+      FROM live_streams
+      WHERE id = $1
+      LIMIT 1
+      `,
+      [id]
+    );
+    if (!rows[0]) {
+      throw new AppError("Live stream record not found.", 404);
+    }
+    return toPublicStreamDto(rows[0]);
+  },
+
+  async getPublicStreamStatus(id) {
+    const dto = await this.getPublicStreamPlayback(id);
+    return {
+      id: dto.id,
+      status: dto.status,
+      source_type: dto.source_type,
+      playback_protocol: dto.playback_protocol,
+      started_at: dto.started_at,
+      ended_at: dto.ended_at,
+      scheduled_start_at: dto.scheduled_start_at,
+    };
+  },
+
+  async handleMediaMtxEvent(payload, options = {}) {
+    return liveStreamSessionService.handleMediaMtxEvent(payload, {
+      ...options,
+      onStreamWentLive: async (liveRow) => {
+        await notifyLiveStreamStarted(liveRow, { admin: null });
+      },
+      onStreamEnded: async (streamId) => {
+        await expireLiveStreamNotifications(streamId);
+      },
+    });
+  },
+
+  async reconcileAllStreams({ force = false, minIntervalMs = 25000, fetchImpl = fetch } = {}) {
+    const [ytResult, nativeResult] = await Promise.all([
+      this.syncEndedYouTubeStreams({ force, minIntervalMs, fetchImpl }).catch((err) => ({
+        error: err.message,
+        checked: 0,
+        endedCount: 0,
+      })),
+      liveStreamSessionService
+        .reconcileNativeStreams({
+          fetchImpl,
+          onStreamEnded: async (streamId) => {
+            await expireLiveStreamNotifications(streamId);
+          },
+        })
+        .catch((err) => ({
+          error: err.message,
+          checked: 0,
+          updatedCount: 0,
+        })),
+    ]);
+    return { youtubeSync: ytResult, nativeSync: nativeResult };
   },
 
   async createStream(payload, { admin, ipAddress = null }) {
@@ -507,18 +622,43 @@ export const liveStreamService = {
       ? String(payload.description).trim().slice(0, 2000)
       : null;
 
-    const status = String(payload.status || "scheduled").trim();
-    if (!ALLOWED_STREAM_STATUSES.has(status)) {
-      throw new AppError("Status must be 'scheduled', 'live', or 'ended'.", 400);
+    const rawSource = String(payload.sourceType || payload.source_type || "youtube")
+      .trim()
+      .toLowerCase();
+    if (!ALLOWED_SOURCE_TYPES.has(rawSource)) {
+      throw new AppError("Source type must be 'webrtc', 'rtmp', or 'youtube'.", 400);
     }
+    const sourceType = rawSource;
+    const isNative = sourceType === "webrtc" || sourceType === "rtmp";
 
-    const { youtubeUrl, youtubeVideoId } = parseYouTubeUrl(payload.youtubeUrl);
-    const streamUrl = validateDirectStreamUrl(payload.streamUrl);
-    if (!youtubeUrl && !streamUrl) {
+    const requestedStatus = String(payload.status || "scheduled").trim().toLowerCase();
+    if (!ALLOWED_STREAM_STATUSES.has(requestedStatus)) {
       throw new AppError(
-        "Provide either a valid YouTube Live URL or an audio/stream URL.",
+        "Status must be 'scheduled', 'starting', 'live', 'reconnecting', 'offline', 'ended', or 'failed'.",
         400
       );
+    }
+    // Never mark a native WebRTC/RTMP stream LIVE merely because an admin clicked Start
+    const status = isNative && requestedStatus === "live" ? "starting" : requestedStatus;
+
+    let youtubeUrl = null;
+    let youtubeVideoId = null;
+    let streamUrl = null;
+    if (sourceType === "youtube") {
+      const parsedYt = parseYouTubeUrl(payload.youtubeUrl);
+      youtubeUrl = parsedYt.youtubeUrl;
+      youtubeVideoId = parsedYt.youtubeVideoId;
+      streamUrl = validateDirectStreamUrl(payload.streamUrl);
+      if (!youtubeUrl && !streamUrl) {
+        throw new AppError(
+          "Provide either a valid YouTube Live URL or an audio/stream URL.",
+          400
+        );
+      }
+    } else if (payload.youtubeUrl) {
+      const parsedYt = parseYouTubeUrl(payload.youtubeUrl);
+      youtubeUrl = parsedYt.youtubeUrl;
+      youtubeVideoId = parsedYt.youtubeVideoId;
     }
 
     const defaultThumb = youtubeVideoId
@@ -539,22 +679,34 @@ export const liveStreamService = {
       scheduledStartAt = new Date().toISOString();
     }
 
-    const startedAt = status === "live" ? new Date().toISOString() : null;
+    const playbackProtocol = isNative
+      ? "hls"
+      : youtubeVideoId
+      ? "youtube"
+      : "audio";
+    const initialPlaybackUrl = isNative
+      ? null
+      : youtubeUrl || streamUrl || null;
+    const startedAt = !isNative && status === "live" ? new Date().toISOString() : null;
     const endedAt = status === "ended" ? new Date().toISOString() : null;
 
     const { rows } = await db.query(
       `
       INSERT INTO live_streams (
-        title, description, youtube_url, youtube_video_id, stream_url,
+        title, description, source_type, playback_protocol, playback_url,
+        youtube_url, youtube_video_id, stream_url,
         thumbnail_url, status, scheduled_start_at, started_at, ended_at,
         is_featured, created_by, updated_by
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)
       RETURNING *
       `,
       [
         title,
         description,
+        sourceType,
+        playbackProtocol,
+        initialPlaybackUrl,
         youtubeUrl,
         youtubeVideoId,
         streamUrl,
@@ -568,27 +720,49 @@ export const liveStreamService = {
       ]
     );
 
+    let createdStream = rows[0];
+
+    // Assign unique MediaMTX path & derived public HLS playback URL for native streams
+    if (isNative) {
+      const mediaPath = buildMediaPath(createdStream.id);
+      const playbackUrl = buildPublicHlsUrl(mediaPath);
+      const updated = await db.query(
+        `
+        UPDATE live_streams
+        SET media_path = $2, playback_url = $3, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING *
+        `,
+        [createdStream.id, mediaPath, playbackUrl]
+      );
+      createdStream = updated.rows[0] || createdStream;
+    }
+
     await recordAdminAudit({
       adminId: admin.id,
       adminEmail: admin.email,
       adminRole: admin.role,
-      action: status === "live" ? "live_stream.started" : "live_stream.created",
+      action:
+        createdStream.status === "live"
+          ? "live_stream.started"
+          : "live_stream.created",
       targetType: "live_stream",
-      targetId: rows[0].id,
+      targetId: createdStream.id,
       details: {
-        title: rows[0].title,
-        status: rows[0].status,
-        youtubeVideoId: rows[0].youtube_video_id,
+        title: createdStream.title,
+        sourceType: createdStream.source_type,
+        status: createdStream.status,
+        youtubeVideoId: createdStream.youtube_video_id,
       },
       ipAddress,
     });
 
     const notificationDispatch =
-      rows[0].status === "live"
-        ? await notifyLiveStreamStarted(rows[0], { admin })
+      createdStream.status === "live"
+        ? await notifyLiveStreamStarted(createdStream, { admin })
         : null;
 
-    return { stream: rows[0], notificationDispatch };
+    return { stream: createdStream, notificationDispatch };
   },
 
   async updateStream(id, payload, { admin, ipAddress = null }) {
@@ -615,11 +789,30 @@ export const liveStreamService = {
         ? String(payload.description || "").trim().slice(0, 2000) || null
         : current.description;
 
-    const nextStatus =
-      payload.status !== undefined ? String(payload.status).trim() : current.status;
-    if (!ALLOWED_STREAM_STATUSES.has(nextStatus)) {
-      throw new AppError("Status must be 'scheduled', 'live', or 'ended'.", 400);
+    const nextSourceType =
+      payload.sourceType !== undefined || payload.source_type !== undefined
+        ? String(payload.sourceType || payload.source_type).trim().toLowerCase()
+        : current.source_type || (current.youtube_video_id ? "youtube" : "rtmp");
+    if (!ALLOWED_SOURCE_TYPES.has(nextSourceType)) {
+      throw new AppError("Source type must be 'webrtc', 'rtmp', or 'youtube'.", 400);
     }
+    const isNative = nextSourceType === "webrtc" || nextSourceType === "rtmp";
+
+    const requestedStatus =
+      payload.status !== undefined
+        ? String(payload.status).trim().toLowerCase()
+        : current.status;
+    if (!ALLOWED_STREAM_STATUSES.has(requestedStatus)) {
+      throw new AppError(
+        "Status must be 'scheduled', 'starting', 'live', 'reconnecting', 'offline', 'ended', or 'failed'.",
+        400
+      );
+    }
+    // Never mark a native WebRTC/RTMP stream LIVE via admin edit unless it was already confirmed live by MediaMTX
+    const nextStatus =
+      isNative && requestedStatus === "live" && current.status !== "live"
+        ? "starting"
+        : requestedStatus;
 
     const yt =
       payload.youtubeUrl !== undefined
@@ -678,22 +871,38 @@ export const liveStreamService = {
         ? null
         : current.ended_at;
 
+    const nextMediaPath = isNative
+      ? current.media_path || buildMediaPath(current.id)
+      : current.media_path;
+    const nextPlaybackProtocol = isNative
+      ? "hls"
+      : yt.youtubeVideoId
+      ? "youtube"
+      : "audio";
+    const nextPlaybackUrl = isNative
+      ? buildPublicHlsUrl(nextMediaPath) || current.playback_url
+      : yt.youtubeUrl || nextStreamUrl || current.playback_url;
+
     const { rows } = await db.query(
       `
       UPDATE live_streams
       SET
         title = $2,
         description = $3,
-        youtube_url = $4,
-        youtube_video_id = $5,
-        stream_url = $6,
-        thumbnail_url = $7,
-        status = $8,
-        scheduled_start_at = $9,
-        started_at = $10,
-        ended_at = $11,
-        is_featured = $12,
-        updated_by = $13,
+        source_type = $4,
+        media_path = $5,
+        playback_protocol = $6,
+        playback_url = $7,
+        youtube_url = $8,
+        youtube_video_id = $9,
+        stream_url = $10,
+        thumbnail_url = $11,
+        status = $12,
+        scheduled_start_at = $13,
+        started_at = $14,
+        ended_at = $15,
+        is_featured = $16,
+        updated_by = $17,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
       RETURNING *
@@ -702,6 +911,10 @@ export const liveStreamService = {
         id,
         nextTitle,
         nextDescription,
+        nextSourceType,
+        nextMediaPath,
+        nextPlaybackProtocol,
+        nextPlaybackUrl,
         yt.youtubeUrl,
         yt.youtubeVideoId,
         nextStreamUrl,
@@ -859,6 +1072,7 @@ export const liveStreamService = {
       SET
         status = 'ended',
         ended_at = COALESCE(ended_at, CURRENT_TIMESTAMP),
+        active_session_id = NULL,
         updated_by = $2,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
@@ -869,6 +1083,19 @@ export const liveStreamService = {
     if (!rows[0]) {
       throw new AppError("Live stream record not found.", 404);
     }
+
+    if (rows[0].media_path) {
+      await kickMediaMtxPath(rows[0].media_path);
+    }
+    await db.query(
+      `
+      UPDATE live_stream_sessions
+      SET session_status = 'revoked', ended_at = COALESCE(ended_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
+      WHERE stream_id = $1
+        AND session_status IN ('created', 'starting', 'publishing', 'reconnecting')
+      `,
+      [id]
+    );
 
     await recordAdminAudit({
       adminId: admin?.id || null,

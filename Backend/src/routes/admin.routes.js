@@ -55,7 +55,11 @@ import {
   createAdminStream,
   deleteAdminStream,
   endAdminStream,
+  getAdminStreamById,
+  getAdminStreamStatus,
+  issueAdminStreamSession,
   listAdminStreams,
+  stopAdminStreamSession,
   syncAdminStreams,
   updateAdminStream,
   uploadStreamThumbnail,
@@ -154,6 +158,26 @@ router.post(
   "/live-streams/thumbnail",
   requireModule("live_streams"),
   uploadStreamThumbnail
+);
+router.get(
+  "/live-streams/:id",
+  requireModule("live_streams"),
+  getAdminStreamById
+);
+router.get(
+  "/live-streams/:id/status",
+  requireModule("live_streams"),
+  getAdminStreamStatus
+);
+router.post(
+  "/live-streams/:id/session",
+  requireModule("live_streams"),
+  issueAdminStreamSession
+);
+router.post(
+  "/live-streams/:id/stop",
+  requireModule("live_streams"),
+  stopAdminStreamSession
 );
 router.patch(
   "/live-streams/:id",
