@@ -46,14 +46,9 @@ export const HukamnamaScreen = ({ navigation, route }) => {
     setFontSize,
     gurbaniFontSize,
     showGurbani,
+    setShowGurbani,
     larivaar,
     setLarivaar,
-    punjlish,
-    setPunjlish,
-    hindiTransliteration,
-    setHindiTransliteration,
-    englishTranslation,
-    punjabiTeeka,
     punjlishFontSize,
     hindiTransliterationFontSize,
   } = useUserPreferences();
@@ -63,6 +58,23 @@ export const HukamnamaScreen = ({ navigation, route }) => {
   const [loading, setLoading] = useState(!prefetched);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+
+  // Daily Hukamnama always opens with Hindi Transliteration ON and English
+  // Transliteration / translations OFF until toggled by the user.
+  const [displayPrefs, setDisplayPrefs] = useState({
+    hindiTransliteration: true,
+    punjlish: false,
+    englishTranslation: false,
+    punjabiTeeka: false,
+  });
+
+  const handleDisplayOverrideChange = (key, value) => {
+    if (key === 'showGurbani') {
+      setShowGurbani(Boolean(value));
+      return;
+    }
+    setDisplayPrefs(prev => ({ ...prev, [key]: Boolean(value) }));
+  };
 
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [selectedLibraryVerse, setSelectedLibraryVerse] = useState(null);
@@ -74,16 +86,23 @@ export const HukamnamaScreen = ({ navigation, route }) => {
     ? 'rgba(214, 179, 100, 0.28)'
     : 'rgba(158, 115, 48, 0.26)';
   const recessedSurface = isDark ? '#081C38' : '#FAF7F0';
-  const activeEnglishTranslit = Boolean(punjlish);
-  const activeHindiTranslit = Boolean(hindiTransliteration);
 
-  // Sync directly with global UserPreferencesContext so Reader Settings reflects exact ON/OFF state
+  const activeShowGurbani = Boolean(showGurbani);
+  const activeEnglishTranslit = displayPrefs.punjlish;
+  const activeHindiTranslit = displayPrefs.hindiTransliteration;
+  const activeEnglishTranslation = displayPrefs.englishTranslation;
+  const activePunjabiTeeka = displayPrefs.punjabiTeeka;
+  const settingsOverrides = { showGurbani: activeShowGurbani, ...displayPrefs };
+
   const handleToggleEnglishTranslit = () => {
-    setPunjlish(!activeEnglishTranslit);
+    setDisplayPrefs(prev => ({ ...prev, punjlish: !prev.punjlish }));
   };
 
   const handleToggleHindiTranslit = () => {
-    setHindiTransliteration(!activeHindiTranslit);
+    setDisplayPrefs(prev => ({
+      ...prev,
+      hindiTransliteration: !prev.hindiTransliteration,
+    }));
   };
 
   const {
@@ -94,9 +113,9 @@ export const HukamnamaScreen = ({ navigation, route }) => {
     englishAlone,
     hindiAlone,
   } = getStandaloneTransliterationDisplay({
-    showGurbani,
-    punjlish,
-    hindiTransliteration,
+    showGurbani: activeShowGurbani,
+    punjlish: activeEnglishTranslit,
+    hindiTransliteration: activeHindiTranslit,
     gurbaniFontSize,
     punjlishFontSize,
     hindiTransliterationFontSize,
@@ -632,7 +651,7 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                     },
                   ]}
                 >
-                  {showGurbani && (
+                  {activeShowGurbani && (
                     <Text
                       style={[
                         styles.gurmukhiText,
@@ -647,7 +666,7 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                     </Text>
                   )}
 
-                  {Boolean(punjlish) && Boolean(verse.transliteration) && (
+                  {activeEnglishTranslit && Boolean(verse.transliteration) && (
                     <Text
                       style={[
                         styles.translitText,
@@ -664,7 +683,7 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                     </Text>
                   )}
 
-                  {Boolean(hindiTransliteration) &&
+                  {activeHindiTranslit &&
                     Boolean(verse.hindiTransliteration) && (
                       <Text
                         style={[
@@ -682,14 +701,14 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                       </Text>
                     )}
 
-                  {Boolean(englishTranslation) &&
+                  {activeEnglishTranslation &&
                     Boolean(verse.translation) && (
                     <Text style={[styles.englishText, { color: colors.text }]}>
                       {verse.translation}
                     </Text>
                   )}
 
-                  {Boolean(punjabiTeeka) && Boolean(verse.teeka) && (
+                  {activePunjabiTeeka && Boolean(verse.teeka) && (
                     <Text style={[styles.punjabiText, { color: colors.teeka }]}>
                       {verse.teeka}
                     </Text>
@@ -718,6 +737,8 @@ export const HukamnamaScreen = ({ navigation, route }) => {
       <ReaderSettingsSheet
         visible={showSettingsSheet}
         onClose={() => setShowSettingsSheet(false)}
+        displayOverrides={settingsOverrides}
+        onOverrideChange={handleDisplayOverrideChange}
       />
 
       <VerseLibrarySheet

@@ -106,7 +106,12 @@ const SettingsCard = ({ children, colors, isDark }) => (
   </View>
 );
 
-export const ReaderSettingsSheet = ({ visible, onClose }) => {
+export const ReaderSettingsSheet = ({
+  visible,
+  onClose,
+  displayOverrides = null,
+  onOverrideChange = null,
+}) => {
   const insets = useSafeAreaInsets();
 
   const {
@@ -129,6 +134,30 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
     setHindiTransliteration,
   } = useUserPreferences();
 
+  const activeShowGurbani = displayOverrides
+    ? Boolean(displayOverrides.showGurbani)
+    : showGurbani;
+  const activeEnglishTranslation = displayOverrides
+    ? Boolean(displayOverrides.englishTranslation)
+    : englishTranslation;
+  const activePunjabiTeeka = displayOverrides
+    ? Boolean(displayOverrides.punjabiTeeka)
+    : punjabiTeeka;
+  const activePunjlish = displayOverrides
+    ? Boolean(displayOverrides.punjlish)
+    : punjlish;
+  const activeHindiTransliteration = displayOverrides
+    ? Boolean(displayOverrides.hindiTransliteration)
+    : hindiTransliteration;
+
+  const makeToggle = (key, fallbackSetter) => val => {
+    if (displayOverrides && onOverrideChange) {
+      onOverrideChange(key, val);
+    } else {
+      fallbackSetter(val);
+    }
+  };
+
   const previewSize =
     GURBANI_FONT_SIZES[fontSize] || GURBANI_FONT_SIZES.medium;
 
@@ -148,20 +177,20 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
     {
       label: 'Original Gurbani',
       description: 'Display the original Gurmukhi scripture.',
-      value: showGurbani,
-      onChange: setShowGurbani,
+      value: activeShowGurbani,
+      onChange: makeToggle('showGurbani', setShowGurbani),
     },
     {
       label: 'English Translation',
       description: 'Display the English translation where available.',
-      value: englishTranslation,
-      onChange: setEnglishTranslation,
+      value: activeEnglishTranslation,
+      onChange: makeToggle('englishTranslation', setEnglishTranslation),
     },
     {
       label: 'Punjabi Teeka',
       description: 'Display Punjabi commentary and explanations where available.',
-      value: punjabiTeeka,
-      onChange: setPunjabiTeeka,
+      value: activePunjabiTeeka,
+      onChange: makeToggle('punjabiTeeka', setPunjabiTeeka),
     },
     {
       label: 'Larivaar Script',
@@ -175,14 +204,14 @@ export const ReaderSettingsSheet = ({ visible, onClose }) => {
     {
       label: 'English Transliteration',
       description: 'Display Roman-script pronunciation.',
-      value: punjlish,
-      onChange: setPunjlish,
+      value: activePunjlish,
+      onChange: makeToggle('punjlish', setPunjlish),
     },
     {
       label: 'Hindi Transliteration',
       description: 'Display Devanagari-script pronunciation.',
-      value: hindiTransliteration,
-      onChange: setHindiTransliteration,
+      value: activeHindiTransliteration,
+      onChange: makeToggle('hindiTransliteration', setHindiTransliteration),
     },
   ];
 
