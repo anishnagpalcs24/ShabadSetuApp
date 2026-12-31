@@ -96,7 +96,9 @@ export const SimranCounterScreen = () => {
         }
       })
       .catch(loadError => {
-        console.error('Unable to load Simran counter.', loadError);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.error('Unable to load Simran counter.', loadError);
+        }
         if (active) setError('Your counter could not be loaded.');
       })
       .finally(() => {
@@ -116,7 +118,9 @@ export const SimranCounterScreen = () => {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setCounter(next);
     } catch (saveError) {
-      console.error('Unable to save Simran counter.', saveError);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.error('Unable to save Simran counter.', saveError);
+      }
       setError('Your counter could not be saved. Please try again.');
     } finally {
       writeLock.current = false;

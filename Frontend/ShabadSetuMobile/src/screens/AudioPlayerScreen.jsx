@@ -22,6 +22,7 @@ import {
   IconPause,
   IconPlay,
   IconRepeat,
+  IconShuffle,
   IconSkipBack,
   IconSkipForward,
   IconVolume,
@@ -44,6 +45,7 @@ export const AudioPlayerScreen = ({ navigation, route }) => {
     isMuted,
     playbackRate,
     isRepeating,
+    isShuffled,
     error: playbackError,
     playTrack,
     pause,
@@ -53,6 +55,7 @@ export const AudioPlayerScreen = ({ navigation, route }) => {
     toggleMute,
     setPlaybackRate,
     toggleRepeat,
+    toggleShuffle,
     playNext,
     playPrevious,
   } = useAudioPlayer();
@@ -303,20 +306,22 @@ export const AudioPlayerScreen = ({ navigation, route }) => {
           {/* Primary Controls */}
           <View style={styles.controlsRow}>
             <Pressable
-              onPress={toggleRepeat}
+              onPress={toggleShuffle}
               hitSlop={8}
-              accessibilityLabel="Toggle Repeat"
-              style={styles.controlIconBtn}
+              accessibilityLabel={isShuffled ? 'Shuffle on' : 'Shuffle off'}
+              accessibilityState={{ selected: isShuffled }}
+              style={[
+                styles.controlIconBtn,
+                isShuffled && {
+                  backgroundColor: colors.accentSoft,
+                  borderRadius: RADII.full,
+                },
+              ]}
             >
-              <IconRepeat
-                size={20}
-                color={isRepeating ? colors.accent : colors.muted}
+              <IconShuffle
+                size={19}
+                color={isShuffled ? colors.accent : colors.muted}
               />
-              {isRepeating && (
-                <Text style={[styles.repeatOne, { color: colors.accent }]}>
-                  1
-                </Text>
-              )}
             </Pressable>
 
             <Pressable
@@ -352,16 +357,56 @@ export const AudioPlayerScreen = ({ navigation, route }) => {
             </Pressable>
 
             <Pressable
+              onPress={toggleRepeat}
+              hitSlop={8}
+              accessibilityLabel={isRepeating ? 'Repeat on' : 'Repeat off'}
+              accessibilityState={{ selected: isRepeating }}
+              style={[
+                styles.controlIconBtn,
+                isRepeating && {
+                  backgroundColor: colors.accentSoft,
+                  borderRadius: RADII.full,
+                },
+              ]}
+            >
+              <IconRepeat
+                size={19}
+                color={isRepeating ? colors.accent : colors.muted}
+              />
+              {isRepeating && (
+                <Text style={[styles.repeatOne, { color: colors.accent }]}>
+                  1
+                </Text>
+              )}
+            </Pressable>
+          </View>
+
+          <View style={styles.secondaryAudioRow}>
+            <Pressable
               onPress={toggleMute}
               hitSlop={8}
               accessibilityLabel={isMuted ? 'Unmute' : 'Mute'}
-              style={styles.controlIconBtn}
+              style={[
+                styles.mutePill,
+                {
+                  backgroundColor: colors.tabBarBackground,
+                  borderColor: isMuted ? colors.error : isDark ? '#16335b' : colors.border,
+                },
+              ]}
             >
               {isMuted ? (
-                <IconVolumeMute size={20} color={colors.error} />
+                <IconVolumeMute size={16} color={colors.error} />
               ) : (
-                <IconVolume size={20} color={colors.text} />
+                <IconVolume size={16} color={colors.text} />
               )}
+              <Text
+                style={[
+                  styles.mutePillText,
+                  { color: isMuted ? colors.error : colors.text },
+                ]}
+              >
+                {isMuted ? 'Muted' : 'Sound On'}
+              </Text>
             </Pressable>
           </View>
 
@@ -599,8 +644,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACING.lg,
-    marginVertical: SPACING.md,
+    gap: SPACING.md,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.xs,
+  },
+  secondaryAudioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  mutePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 5,
+    borderRadius: RADII.full,
+    borderWidth: 1,
+  },
+  mutePillText: {
+    fontFamily: FONTS.uiMedium,
+    fontSize: 12,
   },
   controlIconBtn: {
     width: 40,

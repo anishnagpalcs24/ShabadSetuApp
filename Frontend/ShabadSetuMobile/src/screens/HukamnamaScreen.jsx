@@ -49,11 +49,11 @@ export const HukamnamaScreen = ({ navigation, route }) => {
     larivaar,
     setLarivaar,
     punjlish,
+    setPunjlish,
     hindiTransliteration,
+    setHindiTransliteration,
     englishTranslation,
-    setEnglishTranslation,
     punjabiTeeka,
-    setPunjabiTeeka,
     punjlishFontSize,
     hindiTransliterationFontSize,
   } = useUserPreferences();
@@ -64,8 +64,6 @@ export const HukamnamaScreen = ({ navigation, route }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
-  const [showEnglish, setShowEnglish] = useState(true);
-  const [showPunjabi, setShowPunjabi] = useState(true);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [selectedLibraryVerse, setSelectedLibraryVerse] = useState(null);
 
@@ -76,25 +74,16 @@ export const HukamnamaScreen = ({ navigation, route }) => {
     ? 'rgba(214, 179, 100, 0.28)'
     : 'rgba(158, 115, 48, 0.26)';
   const recessedSurface = isDark ? '#081C38' : '#FAF7F0';
-  const activeEnglish = Boolean(showEnglish && englishTranslation);
-  const activePunjabi = Boolean(showPunjabi && punjabiTeeka);
+  const activeEnglishTranslit = Boolean(punjlish);
+  const activeHindiTranslit = Boolean(hindiTransliteration);
 
-  const handleToggleEnglish = () => {
-    if (!englishTranslation) {
-      setEnglishTranslation(true);
-      setShowEnglish(true);
-    } else {
-      setShowEnglish(prev => !prev);
-    }
+  // Sync directly with global UserPreferencesContext so Reader Settings reflects exact ON/OFF state
+  const handleToggleEnglishTranslit = () => {
+    setPunjlish(!activeEnglishTranslit);
   };
 
-  const handleTogglePunjabi = () => {
-    if (!punjabiTeeka) {
-      setPunjabiTeeka(true);
-      setShowPunjabi(true);
-    } else {
-      setShowPunjabi(prev => !prev);
-    }
+  const handleToggleHindiTranslit = () => {
+    setHindiTransliteration(!activeHindiTranslit);
   };
 
   const {
@@ -306,14 +295,17 @@ export const HukamnamaScreen = ({ navigation, route }) => {
           </Pressable>
 
           <Pressable
-            onPress={handleToggleEnglish}
+            onPress={handleToggleEnglishTranslit}
             accessibilityRole="button"
-            accessibilityState={{ selected: activeEnglish }}
+            accessibilityLabel="English transliteration"
+            accessibilityState={{ selected: activeEnglishTranslit }}
             style={[
               styles.filterPill,
               {
-                backgroundColor: activeEnglish ? themeAccent : recessedSurface,
-                borderColor: activeEnglish
+                backgroundColor: activeEnglishTranslit
+                  ? themeAccent
+                  : recessedSurface,
+                borderColor: activeEnglishTranslit
                   ? isDark
                     ? '#E8CC84'
                     : colors.primary
@@ -324,9 +316,9 @@ export const HukamnamaScreen = ({ navigation, route }) => {
             <Text
               style={[
                 styles.filterPillText,
-                activeEnglish && styles.filterPillTextActive,
+                activeEnglishTranslit && styles.filterPillTextActive,
                 {
-                  color: activeEnglish
+                  color: activeEnglishTranslit
                     ? isDark
                       ? '#06162E'
                       : '#FFFFFF'
@@ -339,14 +331,17 @@ export const HukamnamaScreen = ({ navigation, route }) => {
           </Pressable>
 
           <Pressable
-            onPress={handleTogglePunjabi}
+            onPress={handleToggleHindiTranslit}
             accessibilityRole="button"
-            accessibilityState={{ selected: activePunjabi }}
+            accessibilityLabel="Hindi transliteration"
+            accessibilityState={{ selected: activeHindiTranslit }}
             style={[
               styles.filterPill,
               {
-                backgroundColor: activePunjabi ? themeAccent : recessedSurface,
-                borderColor: activePunjabi
+                backgroundColor: activeHindiTranslit
+                  ? themeAccent
+                  : recessedSurface,
+                borderColor: activeHindiTranslit
                   ? isDark
                     ? '#E8CC84'
                     : colors.primary
@@ -357,9 +352,9 @@ export const HukamnamaScreen = ({ navigation, route }) => {
             <Text
               style={[
                 styles.filterPillText,
-                activePunjabi && styles.filterPillTextActive,
+                activeHindiTranslit && styles.filterPillTextActive,
                 {
-                  color: activePunjabi
+                  color: activeHindiTranslit
                     ? isDark
                       ? '#06162E'
                       : '#FFFFFF'
@@ -367,7 +362,7 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                 },
               ]}
             >
-              ਪੰਜਾਬੀ ਟੀਕਾ
+              Hindi
             </Text>
           </Pressable>
         </View>
@@ -687,15 +682,14 @@ export const HukamnamaScreen = ({ navigation, route }) => {
                       </Text>
                     )}
 
-                  {showEnglish &&
-                    englishTranslation &&
+                  {Boolean(englishTranslation) &&
                     Boolean(verse.translation) && (
                     <Text style={[styles.englishText, { color: colors.text }]}>
                       {verse.translation}
                     </Text>
                   )}
 
-                  {showPunjabi && punjabiTeeka && Boolean(verse.teeka) && (
+                  {Boolean(punjabiTeeka) && Boolean(verse.teeka) && (
                     <Text style={[styles.punjabiText, { color: colors.teeka }]}>
                       {verse.teeka}
                     </Text>

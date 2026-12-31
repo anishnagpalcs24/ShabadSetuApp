@@ -61,7 +61,9 @@ export const UserPreferencesProvider = ({ children }) => {
         }
       })
       .catch(error => {
-        console.warn('Unable to load saved preferences.', error);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn('Unable to load saved preferences.', error);
+        }
       })
       .finally(() => {
         if (mounted) {
@@ -83,7 +85,9 @@ export const UserPreferencesProvider = ({ children }) => {
           }
         })
         .catch(error => {
-          console.warn('Unable to refresh saved preferences.', error);
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.warn('Unable to refresh saved preferences.', error);
+          }
         });
     });
     return () => subscription.remove();
@@ -93,7 +97,9 @@ export const UserPreferencesProvider = ({ children }) => {
     setPrefs(prev => {
       const next = { ...prev, [key]: value };
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(error => {
-        console.warn('Unable to save preference.', error);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn('Unable to save preference.', error);
+        }
       });
       return next;
     });
@@ -114,7 +120,9 @@ export const UserPreferencesProvider = ({ children }) => {
       const nextTheme = currentlyDark ? 'light' : 'dark';
       const next = { ...prev, theme: nextTheme };
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(error => {
-        console.warn('Unable to save theme preference.', error);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn('Unable to save theme preference.', error);
+        }
       });
       return next;
     });

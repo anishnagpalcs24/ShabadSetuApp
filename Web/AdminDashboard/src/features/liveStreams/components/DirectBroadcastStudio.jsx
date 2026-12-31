@@ -10,14 +10,13 @@ import {
   RefreshCw,
   Square,
   SwitchCamera,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import liveStreamsService from "../services/liveStreamsService.js";
 import WhipPublisher from "../utils/whipPublisher.js";
 import StatusBadge from "../../../shared/components/StatusBadge.jsx";
 
 export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
+  const stageRef = useRef(null);
   const videoRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const publisherRef = useRef(null);
@@ -36,74 +35,107 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
   const [errorMsg, setErrorMsg] = useState("");
   const [backgroundNotice, setBackgroundNotice] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [zoomCaps, setZoomCaps] = useState({ supported: false, min: 1, max: 1, step: 0.1 });
-  const [zoomValue, setZoomValue] = useState(1);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [cssFullscreen, setCssFullscreen] = useState(false);
+  const [videoSize, setVideoSize] = useState({ width: 0, height: 0 });
+  const fullscreenActive = isNativeFullscreen || cssFullscreen;
 
-  const syncZoomCapabilities = useCallback((media) => {
-    try {
-      const track = media?.getVideoTracks?.()[0];
-      const caps = track?.getCapabilities?.();
-      if (
-        caps?.zoom &&
-        typeof caps.zoom.min === "number" &&
-        typeof caps.zoom.max === "number" &&
-        caps.zoom.max > caps.zoom.min
-      ) {
-        const currentSettings = track.getSettings?.();
-        const initial =
-          typeof currentSettings?.zoom === "number"
-            ? currentSettings.zoom
-            : caps.zoom.min;
-        setZoomCaps({
-          supported: true,
-          min: caps.zoom.min,
-          max: caps.zoom.max,
-          step: caps.zoom.step || 0.1,
-        });
-        setZoomValue(Math.max(caps.zoom.min, Math.min(caps.zoom.max, initial)));
-        return;
-      }
-    } catch {
-      // Browser/camera does not expose zoom capabilities
+  const syncVideoDimensions = useCallback((el) => {
+    const w = Number(el?.videoWidth || 0);
+    const h = Number(el?.videoHeight || 0);
+    if (w > 0 && h > 0) {
+      setVideoSize((prev) =>
+        prev.width === w && prev.height === h ? prev : { width: w, height: h }
+      );
     }
-    setZoomCaps({ supported: false, min: 1, max: 1, step: 0.1 });
-    setZoomValue(1);
   }, []);
 
-  const applyCameraZoom = useCallback(
-    async (nextZoom) => {
-      if (!zoomCaps.supported) return;
-      const clamped = Math.max(
-        zoomCaps.min,
-        Math.min(zoomCaps.max, Math.round(nextZoom / zoomCaps.step) * zoomCaps.step)
-      );
-      setZoomValue(clamped);
-      const track = mediaStreamRef.current?.getVideoTracks?.()[0];
-      if (!track) return;
-      try {
-        await track.applyConstraints({ advanced: [{ zoom: clamped }] });
-      } catch {
-        // Ignore transient constraint errors
+  const toggleFullscreen = useCallback(async () => {
+    if (fullscreenActive) {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.().catch(() => {});
       }
-    },
-    [zoomCaps]
-  );
+      setIsNativeFullscreen(false);
+      setCssFullscreen(false);
+      return;
+    }
 
-  // Lock body scroll & allow Escape to exit fullscreen broadcast stage
+    // Prefer native Fullscreen API when supported (desktop & Android Chrome);
+    // fall back to top-layer CSS fullscreen on iOS Safari where requestFullscreen is unavailable.
+    const stageEl = stageRef.current;
+    if (typeof stageEl?.requestFullscreen === "function" && document.fullscreenEnabled !== false) {
+      try {
+        await stageEl.requestFullscreen();
+        setIsNativeFullscreen(true);
+        setCssFullscreen(false);
+        return;
+      } catch {
+        // Fall through to top-layer CSS fullscreen
+      }
+    }
+    setCssFullscreen(true);
+  }, [fullscreenActive]);
+
+  // Sync state when user exits native fullscreen via Esc or browser gesture
   useEffect(() => {
-    if (!isFullscreen) return undefined;
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setIsNativeFullscreen(active);
+      if (active) setCssFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  // Elevate parent top-layer <dialog> itself for CSS fullscreen (never trapped behind modal!)
+  // and keep viewport height synced across iOS address bar changes & orientation rotations.
+  useEffect(() => {
+    const dialogEl = stageRef.current?.closest("dialog.admin-dialog");
+    if (!cssFullscreen) {
+      if (dialogEl) {
+        delete dialogEl.dataset.studioFullscreen;
+        dialogEl.style.removeProperty("--studio-fs-h");
+      }
+      return undefined;
+    }
+
+    if (dialogEl) {
+      dialogEl.dataset.studioFullscreen = "true";
+    }
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+
+    const updateViewportHeight = () => {
+      const h = window.visualViewport?.height || window.innerHeight;
+      if (dialogEl && h > 0) {
+        dialogEl.style.setProperty("--studio-fs-h", `${Math.round(h)}px`);
+      }
+      syncVideoDimensions(videoRef.current);
+    };
+    updateViewportHeight();
+
+    window.addEventListener("resize", updateViewportHeight);
+    window.addEventListener("orientationchange", updateViewportHeight);
+    window.visualViewport?.addEventListener("resize", updateViewportHeight);
+
     const onKeyDown = (e) => {
-      if (e.key === "Escape") setIsFullscreen(false);
+      if (e.key === "Escape") setCssFullscreen(false);
     };
     window.addEventListener("keydown", onKeyDown);
+
     return () => {
       document.body.style.overflow = prevOverflow;
+      window.removeEventListener("resize", updateViewportHeight);
+      window.removeEventListener("orientationchange", updateViewportHeight);
+      window.visualViewport?.removeEventListener("resize", updateViewportHeight);
       window.removeEventListener("keydown", onKeyDown);
+      if (dialogEl) {
+        delete dialogEl.dataset.studioFullscreen;
+        dialogEl.style.removeProperty("--studio-fs-h");
+      }
     };
-  }, [isFullscreen]);
+  }, [cssFullscreen, syncVideoDimensions]);
 
   const refreshDevices = useCallback(async () => {
     if (!navigator?.mediaDevices?.enumerateDevices) return;
@@ -133,6 +165,7 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setVideoSize({ width: 0, height: 0 });
     setCameraActive(false);
   }, []);
 
@@ -271,7 +304,6 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
           videoRef.current.srcObject = media;
         }
         setCameraActive(true);
-        syncZoomCapabilities(media);
         setPublishingState((prev) => (prev === "requesting" ? "idle" : prev));
         await refreshDevices();
         return media;
@@ -287,7 +319,7 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
         return null;
       }
     },
-    [facingMode, selectedVideoId, selectedAudioId, micEnabled, videoEnabled, stopTracks, refreshDevices, syncZoomCapabilities]
+    [facingMode, selectedVideoId, selectedAudioId, micEnabled, videoEnabled, stopTracks, refreshDevices]
   );
 
   const toggleMic = () => {
@@ -378,9 +410,15 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
   };
 
   const isPublishing = ["starting", "live", "reconnecting"].includes(publishingState);
+  const hasVideoSize = videoSize.width > 0 && videoSize.height > 0;
+  const isPortraitFeed = hasVideoSize && videoSize.height > videoSize.width;
+  const previewStyle =
+    !fullscreenActive && hasVideoSize
+      ? { "--preview-aspect": `${videoSize.width} / ${videoSize.height}` }
+      : undefined;
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className="stack broadcast-studio-root" style={{ gap: 14 }}>
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div>
           <div style={{ fontWeight: 700, color: "var(--navy)", fontSize: 15 }}>
@@ -404,19 +442,21 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
         />
       </div>
 
-      {/* Camera Preview (expands to clean full-viewport stage when Fullscreen is toggled) */}
+      {/* Single persistent camera preview (never unmounts or restarts stream across fullscreen toggles) */}
       <div
-        className={
-          isFullscreen
-            ? "broadcast-stage is-fullscreen"
-            : "stream-preview-frame broadcast-stage"
-        }
+        ref={stageRef}
+        style={previewStyle}
+        className={`stream-preview-frame broadcast-stage${
+          isPortraitFeed ? " is-portrait-feed" : ""
+        }${fullscreenActive ? " is-fullscreen-active" : ""}`}
       >
         <video
           ref={videoRef}
           autoPlay
           muted
           playsInline
+          onLoadedMetadata={(e) => syncVideoDimensions(e.currentTarget)}
+          onResize={(e) => syncVideoDimensions(e.currentTarget)}
           className="broadcast-stage-video"
           style={{ display: cameraActive ? "block" : "none" }}
         />
@@ -426,7 +466,7 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
           </div>
         ) : null}
 
-        {/* Top floating badges / fullscreen toggle */}
+        {/* Top floating badges / expand & exit button */}
         <div className="broadcast-stage-top">
           <div>
             {publishingState === "live" ? (
@@ -440,54 +480,22 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
             <button
               type="button"
               className="broadcast-icon-fab"
-              onClick={() => setIsFullscreen((prev) => !prev)}
-              aria-label={isFullscreen ? "Exit fullscreen" : "Open fullscreen"}
-              title={isFullscreen ? "Exit fullscreen" : "Open fullscreen"}
+              onClick={toggleFullscreen}
+              aria-label={fullscreenActive ? "Exit full screen" : "Open full screen"}
+              title={fullscreenActive ? "Exit full screen" : "Open full screen"}
             >
-              {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+              {fullscreenActive ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
             </button>
           ) : null}
         </div>
 
-        {/* Floating bottom overlay controls when in Fullscreen */}
-        {isFullscreen && cameraActive ? (
+        {/* Floating broadcast controls shown while in full-screen (native OR top-layer CSS fallback) */}
+        {fullscreenActive && cameraActive ? (
           <div className="broadcast-stage-bottom">
-            {zoomCaps.supported ? (
-              <div className="broadcast-zoom-bar">
-                <button
-                  type="button"
-                  className="broadcast-zoom-btn"
-                  onClick={() => applyCameraZoom(zoomValue - Math.max(0.2, zoomCaps.step * 2))}
-                  aria-label="Zoom out"
-                >
-                  <ZoomOut size={16} />
-                </button>
-                <input
-                  type="range"
-                  min={zoomCaps.min}
-                  max={zoomCaps.max}
-                  step={zoomCaps.step}
-                  value={zoomValue}
-                  onChange={(e) => applyCameraZoom(parseFloat(e.target.value))}
-                  aria-label="Camera zoom"
-                  className="broadcast-zoom-slider"
-                />
-                <button
-                  type="button"
-                  className="broadcast-zoom-btn"
-                  onClick={() => applyCameraZoom(zoomValue + Math.max(0.2, zoomCaps.step * 2))}
-                  aria-label="Zoom in"
-                >
-                  <ZoomIn size={16} />
-                </button>
-                <span className="broadcast-zoom-badge">{zoomValue.toFixed(1)}×</span>
-              </div>
-            ) : null}
-
             <div className="broadcast-fs-actions">
               <button
                 type="button"
-                className="broadcast-fs-btn"
+                className={`broadcast-fs-btn${!micEnabled ? " is-off" : ""}`}
                 onClick={toggleMic}
                 aria-label={micEnabled ? "Mute mic" : "Unmute mic"}
               >
@@ -495,7 +503,7 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
               </button>
               <button
                 type="button"
-                className="broadcast-fs-btn"
+                className={`broadcast-fs-btn${!videoEnabled ? " is-off" : ""}`}
                 onClick={toggleVideo}
                 aria-label={videoEnabled ? "Hide camera" : "Show camera"}
               >
@@ -535,51 +543,6 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
         ) : null}
       </div>
 
-      {/* Inline Camera Zoom Control (shown when camera active) */}
-      {cameraActive ? (
-        zoomCaps.supported ? (
-          <div className="broadcast-zoom-panel">
-            <span className="broadcast-zoom-label">
-              <ZoomIn size={14} />
-              Camera Zoom
-            </span>
-            <div className="broadcast-zoom-bar is-inline">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => applyCameraZoom(zoomValue - Math.max(0.2, zoomCaps.step * 2))}
-                aria-label="Zoom out"
-              >
-                <ZoomOut size={14} />
-              </button>
-              <input
-                type="range"
-                min={zoomCaps.min}
-                max={zoomCaps.max}
-                step={zoomCaps.step}
-                value={zoomValue}
-                onChange={(e) => applyCameraZoom(parseFloat(e.target.value))}
-                aria-label="Camera zoom"
-                className="broadcast-zoom-slider"
-              />
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => applyCameraZoom(zoomValue + Math.max(0.2, zoomCaps.step * 2))}
-                aria-label="Zoom in"
-              >
-                <ZoomIn size={14} />
-              </button>
-              <span className="broadcast-zoom-badge is-inline">{zoomValue.toFixed(1)}×</span>
-            </div>
-          </div>
-        ) : (
-          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            Hardware zoom is not exposed by this browser or camera. Tap the expand icon on the preview to broadcast in fullscreen.
-          </div>
-        )
-      ) : null}
-
       {backgroundNotice ? (
         <div
           style={{
@@ -612,7 +575,7 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
 
       {/* Device Selectors (shown when available) */}
       {(videoDevices.length > 0 || audioDevices.length > 0) && (
-        <div className="grid-2">
+        <div className="grid-2 broadcast-device-grid">
           {videoDevices.length > 0 ? (
             <div className="field">
               <label htmlFor="wb-video-dev">Camera</label>
@@ -662,48 +625,66 @@ export function DirectBroadcastStudio({ stream, toast, onStreamChanged }) {
       {/* Touch-friendly Controls */}
       <div className="broadcast-controls">
         {!cameraActive ? (
-          <button type="button" className="btn btn-secondary" onClick={() => startCamera()}>
+          <button
+            type="button"
+            className="btn btn-secondary broadcast-ctrl-secondary"
+            onClick={() => startCamera()}
+          >
             <Camera size={15} />
             <span>Start Camera</span>
           </button>
         ) : (
-          <>
-            <button type="button" className="btn btn-secondary" onClick={toggleMic}>
+          <div className="broadcast-secondary-group">
+            <button
+              type="button"
+              className="btn btn-secondary broadcast-ctrl-half"
+              onClick={toggleMic}
+            >
               {micEnabled ? <Mic size={15} /> : <MicOff size={15} />}
               <span>{micEnabled ? "Mute Mic" : "Unmute Mic"}</span>
             </button>
-            <button type="button" className="btn btn-secondary" onClick={toggleVideo}>
+            <button
+              type="button"
+              className="btn btn-secondary broadcast-ctrl-half"
+              onClick={toggleVideo}
+            >
               {videoEnabled ? <Camera size={15} /> : <CameraOff size={15} />}
               <span>{videoEnabled ? "Hide Camera" : "Show Camera"}</span>
             </button>
-            <button type="button" className="btn btn-secondary" onClick={switchCameraFacing}>
+            <button
+              type="button"
+              className="btn btn-secondary broadcast-ctrl-switch"
+              onClick={switchCameraFacing}
+            >
               <SwitchCamera size={15} />
               <span>Switch Camera</span>
             </button>
-          </>
+          </div>
         )}
 
-        {!isPublishing ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy}
-            onClick={handleGoLive}
-          >
-            <Radio size={15} />
-            <span>{busy ? "Connecting..." : "Go Live"}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={busy}
-            onClick={() => stopBroadcast({ notify: true, endServer: true })}
-          >
-            <Square size={14} />
-            <span>Stop Live</span>
-          </button>
-        )}
+        <div className="broadcast-action-sticky">
+          {!isPublishing ? (
+            <button
+              type="button"
+              className="btn btn-primary broadcast-ctrl-primary"
+              disabled={busy}
+              onClick={handleGoLive}
+            >
+              <Radio size={15} />
+              <span>{busy ? "Connecting..." : "Go Live"}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-danger broadcast-ctrl-primary"
+              disabled={busy}
+              onClick={() => stopBroadcast({ notify: true, endServer: true })}
+            >
+              <Square size={14} />
+              <span>Stop Live</span>
+            </button>
+          )}
+        </div>
 
         {publishingState === "reconnecting" ? (
           <span className="row" style={{ gap: 6, fontSize: 12.5, color: "#b45309" }}>

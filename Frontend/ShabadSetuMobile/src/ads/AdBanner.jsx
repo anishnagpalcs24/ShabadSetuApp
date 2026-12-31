@@ -73,7 +73,9 @@ const AdBanner = ({ pinned = false, style }) => {
           }
         }}
         onAdFailedToLoad={error => {
-          console.warn('AdMob banner failed:', error?.code, error?.message);
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.warn('AdMob banner failed:', error?.code, error?.message);
+          }
           if (mountedRef.current) {
             setAdLoaded(false);
           }

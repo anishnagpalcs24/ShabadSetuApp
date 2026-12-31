@@ -596,16 +596,33 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
       ],
     };
 
+    // Primary lookup uses ShabadSetu Backend first (edge-cached, avoids direct DNS failures)
     global.fetch = jest.fn().mockResolvedValueOnce({
       ok: true,
-      json: async () => baniDbTodayPayload,
+      json: async () => ({ success: true, data: baniDbTodayPayload }),
     });
 
     const fetchedToday = await fetchTodayHukamnama();
     expect(fetchedToday.ang).toBe(634);
     expect(fetchedToday.raag).toBe('Raag Sorath');
-    expect(fetchedToday.sourceApi).toBe('BaniDB API');
+    expect(fetchedToday.sourceApi).toBe('ShabadSetu Backend');
     expect(fetchedToday.isLatestPublishedDate).toBe(true);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/hukamnama/today?_='),
+      expect.objectContaining({ method: 'GET' }),
+    );
+
+    // Falls back to BaniDB API when backend endpoints fail
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({ ok: true, json: async () => baniDbTodayPayload });
+
+    const baniDbFallback = await fetchTodayHukamnama();
+    expect(baniDbFallback.ang).toBe(634);
+    expect(baniDbFallback.sourceApi).toBe('BaniDB API');
+    expect(baniDbFallback.isLatestPublishedDate).toBe(true);
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining(
         `${HUKAMNAMA_ENDPOINTS.baniDbByDate}/${today.year}/${today.month}/${today.day}?_=`,
@@ -620,9 +637,11 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
       'You’re offline. Check your internet connection and try again.',
     );
 
-    // Falls back to GurbaniNow /today when earlier endpoints return HTTP 500
+    // Falls back to GurbaniNow /today when backend & BaniDB endpoints return HTTP 500
     global.fetch = jest
       .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({ ok: false, status: 500 })
       .mockResolvedValueOnce({ ok: false, status: 500 })
       .mockResolvedValueOnce({ ok: false, status: 500 })
       .mockResolvedValueOnce({ ok: false, status: 500 })

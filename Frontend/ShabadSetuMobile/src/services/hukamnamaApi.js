@@ -1,6 +1,6 @@
 import { normalizeVerse } from '../utils/gurbani';
+import { getMobileBackendBaseUrls } from '../config/sevaConfig';
 import {
-  classifyOnlineError,
   getOnlineErrorMessage,
   logTechnicalError,
 } from '../utils/onlineError';
@@ -234,11 +234,25 @@ export const normalizeHukamnamaPayload = (rawPayload, sourceApi) => {
   return {
     date: dates,
     ang,
-    raag: raagObj.english || raagObj.unicode || '',
-    raagUnicode: raagObj.unicode || '',
-    writer: writerObj.english || writerObj.unicode || '',
-    writerUnicode: writerObj.unicode || '',
-    sourceName: sourceObj.english || 'Sri Guru Granth Sahib Ji',
+    raag:
+      typeof raagObj === 'string'
+        ? raagObj
+        : raagObj.english || raagObj.unicode || '',
+    raagUnicode: typeof raagObj === 'string' ? raagObj : raagObj.unicode || '',
+    writer:
+      typeof writerObj === 'string'
+        ? writerObj
+        : writerObj.english ||
+          writerObj.unicode ||
+          (typeof info.author === 'string' ? info.author : ''),
+    writerUnicode:
+      typeof writerObj === 'string' ? writerObj : writerObj.unicode || '',
+    sourceName:
+      typeof sourceObj === 'string'
+        ? sourceObj === 'G'
+          ? 'Sri Guru Granth Sahib Ji'
+          : sourceObj
+        : sourceObj.english || 'Sri Guru Granth Sahib Ji',
     shabadId,
     lineCount: verses.length,
     sourceApi: resolvedSourceApi,
@@ -262,7 +276,15 @@ export const fetchTodayHukamnama = async () => {
     const expectedDate = getAmritsarDateParts();
     const { year, month, day } = expectedDate;
 
+    const backendUrls = getMobileBackendBaseUrls().map(base => ({
+      url: `${base}/hukamnama/today`,
+      sourceApi: 'ShabadSetu Backend',
+      timeoutMs: FALLBACK_TIMEOUT_MS,
+      unwrapData: true,
+    }));
+
     const candidateUrls = [
+      ...backendUrls,
       {
         url: `${HUKAMNAMA_ENDPOINTS.baniDbByDate}/${year}/${month}/${day}`,
         sourceApi: 'BaniDB API',
@@ -286,16 +308,17 @@ export const fetchTodayHukamnama = async () => {
     ];
 
     let bestPayload = null;
-    let bestSourceApi = 'BaniDB API';
+    let bestSourceApi = 'ShabadSetu Backend';
     let lastError = null;
 
     for (let i = 0; i < candidateUrls.length; i += 1) {
       const candidate = candidateUrls[i];
       try {
-        const json = await fetchJsonWithTimeout(
+        const rawJson = await fetchJsonWithTimeout(
           withCacheBuster(candidate.url),
           candidate.timeoutMs,
         );
+        const json = candidate.unwrapData ? rawJson?.data ?? rawJson : rawJson;
         if (isValidRawHukamnama(json)) {
           if (isPayloadForDate(json, expectedDate)) {
             const normalized = normalizeHukamnamaPayload(
@@ -315,9 +338,6 @@ export const fetchTodayHukamnama = async () => {
       } catch (err) {
         lastError = err;
         logTechnicalError(`hukamnamaApi:${candidate.sourceApi}`, err);
-        if (classifyOnlineError(err) === 'offline') {
-          throw err;
-        }
       }
     }
 

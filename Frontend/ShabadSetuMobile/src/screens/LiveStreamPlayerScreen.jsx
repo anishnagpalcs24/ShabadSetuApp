@@ -630,16 +630,25 @@ export const LiveStreamPlayerScreen = ({ navigation, route }) => {
                     thumbnailUrl || '',
                     deriveWhepUrl(effectiveHlsUrl, stream),
                   ),
-                  baseUrl: effectiveHlsUrl.startsWith('http://')
-                    ? 'http://localhost'
-                    : 'https://www.shabadsetu.in',
+                  baseUrl:
+                    typeof __DEV__ !== 'undefined' &&
+                    __DEV__ &&
+                    effectiveHlsUrl.startsWith('http://')
+                      ? 'http://localhost'
+                      : 'https://www.shabadsetu.in',
                 }}
                 originWhitelist={['*']}
                 javaScriptEnabled
                 domStorageEnabled
                 allowsInlineMediaPlayback
                 allowsFullscreenVideo
-                mixedContentMode={effectiveHlsUrl.startsWith('http://') ? 'always' : 'never'}
+                mixedContentMode={
+                  typeof __DEV__ !== 'undefined' &&
+                  __DEV__ &&
+                  effectiveHlsUrl.startsWith('http://')
+                    ? 'always'
+                    : 'never'
+                }
                 mediaPlaybackRequiresUserAction={false}
                 setSupportMultipleWindows={false}
                 onMessage={({ nativeEvent }) => {

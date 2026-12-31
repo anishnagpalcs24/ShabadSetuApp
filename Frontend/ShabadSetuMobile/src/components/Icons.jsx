@@ -309,6 +309,16 @@ export const IconRepeat = ({ size = 18, color = '#24483D' }) => (
   </Svg>
 );
 
+export const IconShuffle = ({ size = 18, color = '#24483D' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Polyline points="16 3 21 3 21 8" {...strokeProps(color)} />
+    <Line x1="4" y1="20" x2="21" y2="3" {...strokeProps(color)} />
+    <Polyline points="21 16 21 21 16 21" {...strokeProps(color)} />
+    <Line x1="15" y1="15" x2="21" y2="21" {...strokeProps(color)} />
+    <Line x1="4" y1="4" x2="9" y2="9" {...strokeProps(color)} />
+  </Svg>
+);
+
 export const IconVolumeMute = ({ size = 18, color = '#24483D' }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
     <Path d="M11 5L6 9H2v6h4l5 4V5z" {...strokeProps(color)} />

@@ -151,7 +151,9 @@ export const BaniReaderScreen = ({ navigation, route }) => {
         setResumePosition({ ...saved, baniId: Number(activeBaniId) });
       })
       .catch(error => {
-        console.warn('Unable to load saved Bani position.', error);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn('Unable to load saved Bani position.', error);
+        }
       });
 
     return () => {
@@ -206,7 +208,9 @@ export const BaniReaderScreen = ({ navigation, route }) => {
       position.ashtpadiNum,
     ).catch(error => {
       lastSavedPositionRef.current = '';
-      console.warn('Unable to save Bani reading position.', error);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('Unable to save Bani reading position.', error);
+      }
     });
   };
 

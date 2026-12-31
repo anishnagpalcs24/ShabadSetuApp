@@ -82,6 +82,7 @@ export const AudioPlayerProvider = ({ children }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [lastNonZeroVolume, setLastNonZeroVolume] = useState(1);
   const [isRepeating, setIsRepeating] = useState(false);
+  const [isShuffled, setIsShuffled] = useState(false);
   const [error, setError] = useState(null);
   const [isMiniPlayerVisible, setIsMiniPlayerVisible] = useState(false);
   const [liveKirtanError, setLiveKirtanError] = useState(null);
@@ -89,6 +90,8 @@ export const AudioPlayerProvider = ({ children }) => {
   const playlistRef = useRef(playlist);
   const currentTrackRef = useRef(currentTrack);
   const isRepeatingRef = useRef(isRepeating);
+  const isShuffledRef = useRef(isShuffled);
+  const playHistoryRef = useRef([]);
   const preferredSpeedRef = useRef(audioPlaybackSpeed || 1);
   const liveFallbackIdxRef = useRef(0);
   const liveConnectTimerRef = useRef(null);
@@ -108,6 +111,10 @@ export const AudioPlayerProvider = ({ children }) => {
   useEffect(() => {
     isRepeatingRef.current = isRepeating;
   }, [isRepeating]);
+
+  useEffect(() => {
+    isShuffledRef.current = isShuffled;
+  }, [isShuffled]);
 
   const clearLiveConnectTimer = useCallback(() => {
     if (liveConnectTimerRef.current) {
@@ -214,7 +221,7 @@ export const AudioPlayerProvider = ({ children }) => {
     }
   }, []);
 
-  const playTrack = useCallback((track) => {
+  const playTrack = useCallback((track, { recordHistory = true } = {}) => {
     if (!track || !track.audio_url) {
       setError('This Bani recording has not been uploaded yet.');
       return;
@@ -236,6 +243,18 @@ export const AudioPlayerProvider = ({ children }) => {
       return;
     }
 
+    if (
+      recordHistory &&
+      currentTrackRef.current?.slug &&
+      !currentTrackRef.current?.isLive &&
+      currentTrackRef.current.slug !== track.slug
+    ) {
+      playHistoryRef.current = [
+        ...playHistoryRef.current.slice(-29),
+        currentTrackRef.current.slug,
+      ];
+    }
+
     setCurrentTrack(track);
     setIsMiniPlayerVisible(true);
     AudioPro.play(toAudioProTrack(track), {
@@ -250,14 +269,35 @@ export const AudioPlayerProvider = ({ children }) => {
   const playNext = useCallback(() => {
     const list = playlistRef.current;
     if (!list.length) return;
+    if (list.length === 1) {
+      playTrack(list[0], { recordHistory: false });
+      return;
+    }
     const idx = list.findIndex((t) => t.slug === currentTrackRef.current?.slug);
-    const nextIdx = idx >= 0 ? (idx + 1) % list.length : 0;
+    let nextIdx;
+    if (isShuffledRef.current) {
+      nextIdx = Math.floor(Math.random() * list.length);
+      if (nextIdx === idx) {
+        nextIdx = (nextIdx + 1) % list.length;
+      }
+    } else {
+      nextIdx = idx >= 0 ? (idx + 1) % list.length : 0;
+    }
     playTrack(list[nextIdx]);
   }, [playTrack]);
 
   const playPrevious = useCallback(() => {
     const list = playlistRef.current;
     if (!list.length) return;
+    if (isShuffledRef.current && playHistoryRef.current.length > 0) {
+      const prevSlug = playHistoryRef.current[playHistoryRef.current.length - 1];
+      playHistoryRef.current = playHistoryRef.current.slice(0, -1);
+      const historyTrack = list.find((t) => t.slug === prevSlug);
+      if (historyTrack) {
+        playTrack(historyTrack, { recordHistory: false });
+        return;
+      }
+    }
     const idx = list.findIndex((t) => t.slug === currentTrackRef.current?.slug);
     const prevIdx = idx > 0 ? idx - 1 : list.length - 1;
     playTrack(list[prevIdx]);
@@ -289,6 +329,9 @@ export const AudioPlayerProvider = ({ children }) => {
             autoPlay: true,
             loudnessGainMb: 0,
           });
+          if (preferredSpeedRef.current && preferredSpeedRef.current !== 1) {
+            AudioPro.setPlaybackSpeed(preferredSpeedRef.current);
+          }
         } else {
           playNext();
         }
@@ -408,6 +451,10 @@ export const AudioPlayerProvider = ({ children }) => {
     setIsRepeating((prev) => !prev);
   }, []);
 
+  const toggleShuffle = useCallback(() => {
+    setIsShuffled((prev) => !prev);
+  }, []);
+
   const closeMiniPlayer = useCallback(() => {
     clearLiveConnectTimer();
     setLiveKirtanError(null);
@@ -460,6 +507,7 @@ export const AudioPlayerProvider = ({ children }) => {
       isMuted,
       playbackRate: playbackSpeed || 1,
       isRepeating,
+      isShuffled,
       error: error || nativeError?.error || null,
       isMiniPlayerVisible,
       liveKirtanStatus,
@@ -477,6 +525,7 @@ export const AudioPlayerProvider = ({ children }) => {
       setVolume,
       toggleMute,
       toggleRepeat,
+      toggleShuffle,
       playNext,
       playPrevious,
       closeMiniPlayer,
@@ -495,6 +544,7 @@ export const AudioPlayerProvider = ({ children }) => {
       nativeVolume,
       playbackSpeed,
       isRepeating,
+      isShuffled,
       error,
       nativeError,
       isMiniPlayerVisible,
@@ -513,6 +563,7 @@ export const AudioPlayerProvider = ({ children }) => {
       setVolume,
       toggleMute,
       toggleRepeat,
+      toggleShuffle,
       playNext,
       playPrevious,
       closeMiniPlayer,
