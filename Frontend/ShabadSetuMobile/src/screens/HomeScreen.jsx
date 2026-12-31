@@ -55,7 +55,7 @@ import {
 import { FONTS, RADII, SPACING } from '../theme/tokens';
 
 const sanctuaryImage = require('../assets/images/hero-sanctuary.jpg');
-const pothiSahibImage = require('../assets/images/pothi-sahib-card.jpg');
+const pothiSahibImage = require('../assets/images/continue-paath-card.jpg');
 const gfxGurbani = require('../assets/images/gfx-gurbani.jpg');
 const gfxNitnem = require('../assets/images/gfx-nitnem.jpg');
 const gfxGutka = require('../assets/images/gfx-gutka.jpg');
@@ -1162,27 +1162,14 @@ export const HomeScreen = ({ navigation }) => {
             <View style={styles.discoverList}>
               {discoverItems.map(item => {
                 const ItemIcon = item.icon;
-                const isSimran = item.id === 'simran';
                 const badgeBg = isDark
-                  ? isSimran
-                    ? 'rgba(214, 179, 100, 0.14)'
-                    : 'rgba(86, 141, 232, 0.14)'
-                  : isSimran
-                  ? '#F6EFE2'
+                  ? 'rgba(86, 141, 232, 0.14)'
                   : '#EBF3EE';
                 const badgeBorder = isDark
-                  ? isSimran
-                    ? 'rgba(214, 179, 100, 0.30)'
-                    : 'rgba(86, 141, 232, 0.28)'
-                  : isSimran
-                  ? '#EADEC9'
+                  ? 'rgba(86, 141, 232, 0.28)'
                   : '#DCE8E1';
                 const badgeIconColor = isDark
-                  ? isSimran
-                    ? darkGold
-                    : '#7EB2FF'
-                  : isSimran
-                  ? colors.accent || '#9E7330'
+                  ? '#7EB2FF'
                   : colors.primary;
                 return (
                   <Pressable
@@ -1214,7 +1201,7 @@ export const HomeScreen = ({ navigation }) => {
                       ]}
                     >
                       <ItemIcon
-                        size={isSimran ? 20 : 18}
+                        size={item.id === 'simran' ? 19 : 18}
                         color={badgeIconColor}
                       />
                     </View>

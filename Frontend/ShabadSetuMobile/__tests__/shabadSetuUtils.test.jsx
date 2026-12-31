@@ -155,7 +155,7 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
       .join('\n');
     expect(textContent).toContain('Gurbani Font Size');
     expect(textContent).toContain('English Translation');
-    expect(textContent).toContain('Punjabi Teeka');
+    expect(textContent).toContain('Punjabi Translation');
     expect(textContent).toContain('English Transliteration');
     expect(textContent).toContain('Hindi Transliteration');
     expect(textContent).toContain('Original Gurbani');
@@ -877,7 +877,8 @@ describe('ShabadSetu Audio & Scripture Helpers', () => {
       .join('\n');
     expect(rendered).toContain('Ang 632');
     expect(rendered).toContain('Raag Sorath');
-    expect(rendered).toContain('Says Nanak');
+    expect(rendered).toContain('ਨਾਨਕ ਕਹਤ ਚੇਤ ਚਿੰਤਾਮਨਿ ਤੈ ਭੀ ਉਤਰਹਿ ਪਾਰਾ ॥');
+    expect(rendered).not.toContain('Says Nanak');
     await ReactTestRenderer.act(async () => {
       tree.unmount();
     });

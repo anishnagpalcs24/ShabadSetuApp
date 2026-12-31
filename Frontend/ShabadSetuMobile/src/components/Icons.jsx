@@ -471,9 +471,10 @@ export const IconShare = ({ size = 18, color = '#24483D' }) => (
 );
 
 export const IconEkOankar = ({ size = 19, color = '#24483D' }) => {
-  const glyphSize = Math.round(size * 1.15);
+  const glyphSize = Math.round(size * 0.96);
+  const boxSize = Math.ceil(size * 1.5);
   return (
-    <View style={[iconStyles.ekOankarWrap, { width: size + 6, height: size + 6 }]}>
+    <View style={[iconStyles.ekOankarWrap, { width: boxSize, height: boxSize }]}>
       <Text
         allowFontScaling={false}
         style={[
@@ -481,7 +482,7 @@ export const IconEkOankar = ({ size = 19, color = '#24483D' }) => {
           {
             color,
             fontSize: glyphSize,
-            lineHeight: glyphSize + 4,
+            lineHeight: Math.round(glyphSize * 1.2),
           },
         ]}
       >
@@ -499,6 +500,7 @@ const iconStyles = StyleSheet.create({
   ekOankarText: {
     fontFamily: FONTS.gurbaniSemiBold,
     textAlign: 'center',
+    textAlignVertical: 'center',
     includeFontPadding: false,
   },
 });

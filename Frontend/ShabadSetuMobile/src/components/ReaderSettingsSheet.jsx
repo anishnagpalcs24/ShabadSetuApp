@@ -187,8 +187,8 @@ export const ReaderSettingsSheet = ({
       onChange: makeToggle('englishTranslation', setEnglishTranslation),
     },
     {
-      label: 'Punjabi Teeka',
-      description: 'Display Punjabi commentary and explanations where available.',
+      label: 'Punjabi Translation',
+      description: 'Display the Punjabi translation where available.',
       value: activePunjabiTeeka,
       onChange: makeToggle('punjabiTeeka', setPunjabiTeeka),
     },
